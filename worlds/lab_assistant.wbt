@@ -1,0 +1,265 @@
+#VRML_SIM R2023b utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/projects/objects/floors/protos/RectangleArena.proto"
+
+WorldInfo {
+  basicTimeStep 8
+}
+Viewpoint {
+  orientation -0.15 0.25 0.95 1.1
+  position 0.65 -0.85 0.55
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+RectangleArena {
+  floorSize 4 4
+}
+
+Robot {
+  translation 0 0 0.254
+  name "lab_assistant"
+  controller "balance_controller"
+  children [
+    InertialUnit {
+      name "imu"
+    }
+    Gyro {
+      name "gyro"
+    }
+    Solid {
+      name "torso"
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.22 0.26 0.30
+            roughness 0.5
+          }
+          geometry Box {
+            size 0.112 0.130 0.128
+          }
+        }
+      ]
+      boundingObject Box {
+        size 0.112 0.130 0.128
+      }
+      physics Physics {
+        density -1
+        mass 0.89
+      }
+    }
+    # Wide Portrait Helmet Head
+    Transform {
+      translation 0.028 0 0.140
+      rotation 0 1 0 -0.175
+      children [
+        Solid {
+          name "head"
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.29 0.34 0.39
+                roughness 0.4
+              }
+              geometry Box {
+                size 0.090 0.132 0.128
+              }
+            }
+          ]
+          boundingObject Box {
+            size 0.090 0.132 0.128
+          }
+          physics Physics {
+            density -1
+            mass 0.445
+          }
+        }
+      ]
+    }
+    # Rear Cargo Tray + 400g Payload
+    Transform {
+      translation -0.059 0 0.082
+      children [
+        Solid {
+          name "rear_tray"
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.85 0.35 0.15
+                roughness 0.6
+              }
+              geometry Box {
+                size 0.105 0.140 0.030
+              }
+            }
+          ]
+          boundingObject Box {
+            size 0.105 0.140 0.030
+          }
+          physics Physics {
+            density -1
+            mass 0.505
+          }
+        }
+      ]
+    }
+    # LEFT LEG (105mm Thigh -> 115mm Shin -> 80mm Wheel)
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 0.082 -0.036
+      }
+      device [
+        RotationalMotor {
+          name "left_hip"
+          maxTorque 3.4
+        }
+      ]
+      endPoint Solid {
+        translation -0.031 0.082 -0.078
+        rotation 0 1 0 0.628
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.66 0.70 0.74 }
+            geometry Box { size 0.024 0.012 0.105 }
+          }
+          HingeJoint {
+            jointParameters HingeJointParameters {
+              axis 0 1 0
+              anchor 0 0 -0.0525
+            }
+            device [
+              RotationalMotor {
+                name "left_knee"
+                maxTorque 3.4
+              }
+            ]
+            endPoint Solid {
+              translation 0 0 -0.110
+              rotation 0 1 0 -1.256
+              children [
+                Shape {
+                  appearance PBRAppearance { baseColor 0.22 0.26 0.30 }
+                  geometry Box { size 0.024 0.012 0.115 }
+                }
+                HingeJoint {
+                  jointParameters HingeJointParameters {
+                    axis 0 1 0
+                    anchor 0 0.030 -0.0575
+                  }
+                  device [
+                    RotationalMotor {
+                      name "left_wheel"
+                      maxVelocity 29.3
+                      maxTorque 0.65
+                    }
+                  ]
+                  endPoint Solid {
+                    translation 0 0.030 -0.0575
+                    rotation 1 0 0 1.5708
+                    children [
+                      Shape {
+                        appearance PBRAppearance { baseColor 0.10 0.11 0.13 }
+                        geometry Cylinder { height 0.028 radius 0.040 }
+                      }
+                    ]
+                    boundingObject Cylinder { height 0.028 radius 0.040 }
+                    physics Physics { density -1 mass 0.19 }
+                  }
+                }
+              ]
+              boundingObject Box { size 0.024 0.012 0.115 }
+              physics Physics { density -1 mass 0.08 }
+            }
+          }
+        ]
+        boundingObject Box { size 0.024 0.012 0.105 }
+        physics Physics { density -1 mass 0.05 }
+      }
+    }
+    # RIGHT LEG (105mm Thigh -> 115mm Shin -> 80mm Wheel)
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 -0.082 -0.036
+      }
+      device [
+        RotationalMotor {
+          name "right_hip"
+          maxTorque 3.4
+        }
+      ]
+      endPoint Solid {
+        translation -0.031 -0.082 -0.078
+        rotation 0 1 0 0.628
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.66 0.70 0.74 }
+            geometry Box { size 0.024 0.012 0.105 }
+          }
+          HingeJoint {
+            jointParameters HingeJointParameters {
+              axis 0 1 0
+              anchor 0 0 -0.0525
+            }
+            device [
+              RotationalMotor {
+                name "right_knee"
+                maxTorque 3.4
+              }
+            ]
+            endPoint Solid {
+              translation 0 0 -0.110
+              rotation 0 1 0 -1.256
+              children [
+                Shape {
+                  appearance PBRAppearance { baseColor 0.22 0.26 0.30 }
+                  geometry Box { size 0.024 0.012 0.115 }
+                }
+                HingeJoint {
+                  jointParameters HingeJointParameters {
+                    axis 0 1 0
+                    anchor 0 -0.030 -0.0575
+                  }
+                  device [
+                    RotationalMotor {
+                      name "right_wheel"
+                      maxVelocity 29.3
+                      maxTorque 0.65
+                    }
+                  ]
+                  endPoint Solid {
+                    translation 0 -0.030 -0.0575
+                    rotation 1 0 0 1.5708
+                    children [
+                      Shape {
+                        appearance PBRAppearance { baseColor 0.10 0.11 0.13 }
+                        geometry Cylinder { height 0.028 radius 0.040 }
+                      }
+                    ]
+                    boundingObject Cylinder { height 0.028 radius 0.040 }
+                    physics Physics { density -1 mass 0.19 }
+                  }
+                }
+              ]
+              boundingObject Box { size 0.024 0.012 0.115 }
+              physics Physics { density -1 mass 0.08 }
+            }
+          }
+        ]
+        boundingObject Box { size 0.024 0.012 0.105 }
+        physics Physics { density -1 mass 0.05 }
+      }
+    }
+  ]
+  boundingObject Box {
+    size 0.02 0.02 0.02
+  }
+  physics Physics {
+    density -1
+    mass 0.01
+  }
+}
