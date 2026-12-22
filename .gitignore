@@ -1,0 +1,33 @@
+# private device numbers and pictures: this repo is public
+ai_bridge/virtual_device.json
+ai_bridge/_*
+ai_bridge/test_xiaozhi_chat.mjs
+ai_bridge/test_xiaozhi_cloud.mjs
+ai_bridge/test_xiaozhi_cloud_headers.mjs
+.env
+.claude/
+
+# audio, video, voice model
+*.mp4
+*.wav
+*.ogg
+*.opusframes
+*.ogg.b64
+tools/video/voice_joe/
+
+# made again by tools, old copies, thesis text
+node_modules/
+__pycache__/
+*.pyc
+*.log
+tools/stance_net/*.bin
+*_backup.scad
+*_backup/
+*_before_*.scad
+stl_v6/old_before_sensors/
+archive_v5/
+_v4_test/
+webots_project/
+docs/_pg_crouch70.html
+docs/LEO_thesis_summary.docx
+docs/make_thesis_doc.py

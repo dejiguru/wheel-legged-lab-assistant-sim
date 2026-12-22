@@ -1,0 +1,22 @@
+{
+  "name": "LEO",
+  "credit": "Final year project by Adedeji Techs",
+  "scenes": [
+    {"id": "intro", "say": "Hello. I am Leo, a final year project by Adedeji Techs. I balance on two wheels, and I stand on two legs. This is a simulation of me, made from my real design files."},
+    {"id": "balance", "say": "I am always starting to fall, like a broom standing on your hand. My sensor feels me lean, and my first neural network moves my wheels to catch me, five hundred times every second. So when you push me, I stay up."},
+    {"id": "ramps", "say": "I can climb. This is a five degree hill. And this one is ten degrees."},
+    {"id": "slope", "say": "Now fifteen degrees, with three hundred and fifty grams on my back. Nobody told me that. My second neural network feels it, from how hard my motors push and how far I lean. Then it changes my power, so I keep my speed, going up and coming down."},
+    {"id": "cables", "say": "I roll over cables on the floor."},
+    {"id": "step", "say": "I climb a small step."},
+    {"id": "rough", "say": "And I cross rough ground."},
+    {"id": "oneside", "say": "If one wheel is higher, I bend one leg and straighten the other, so my body stays level."},
+    {"id": "waves", "say": "Even when both sides keep changing, my legs keep up."},
+    {"id": "across", "say": "I can even stop sideways on a steep hill, and stay level."},
+    {"id": "turn", "say": "I can turn left. I can turn right. I lean into the corner. And I can turn around on the spot."},
+    {"id": "crouch", "say": "I can crouch down low, and stand up tall again."},
+    {"id": "dance", "say": "And yes, I can dance."},
+    {"id": "noskid", "say": "But a very hard push can knock me down. Without skids, I lie too flat. My wheels cannot lift me from here."},
+    {"id": "skid", "say": "That is why I have skids, these small frames under my body. They stop my fall early. So I fold my legs, take a short run, drive my wheels under me, and pick myself up."},
+    {"id": "end", "say": "For now, all of this is a simulation. Next, I get built. I am Leo, the robot that feels his world. A final year project by Adedeji Techs."}
+  ]
+}

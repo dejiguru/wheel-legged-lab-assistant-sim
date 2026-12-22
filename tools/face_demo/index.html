@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LEO - face demo</title>
+<style>
+  body { margin:0; background:#1b1d23; color:#eee; font:14px system-ui,sans-serif; display:flex; gap:24px; justify-content:center; padding:10px; }
+  #head { position:relative; width:340px; padding:58px 20px 56px; background:linear-gradient(#e9e4d8,#bdb6a6); border-radius:120px 120px 70px 70px; box-shadow:0 14px 30px #0008; align-self:flex-start; }
+  #head:before, #head:after { content:""; position:absolute; top:230px; width:22px; height:120px; background:#e8a32a; border-radius:12px; }
+  #head:before { left:-16px; } #head:after { right:-16px; }
+  #pad { position:absolute; top:-9px; left:130px; width:120px; height:20px; background:#e8a32a; border:0; border-radius:12px; cursor:pointer; }
+  .lens { position:absolute; left:178px; top:22px; width:14px; height:14px; border-radius:50%; background:#111; border:5px solid #555; }
+  .chin { position:absolute; left:160px; bottom:18px; width:60px; height:16px; border-radius:8px; background:#333; }
+  canvas { display:block; width:340px; height:567px; background:#000; border-radius:14px; touch-action:none; }
+  #panel { width:330px; } button { margin:2px; padding:6px 9px; border:0; border-radius:7px; background:#343844; color:#eee; cursor:pointer; }
+  button.on { background:#e8a32a; color:#000; } h1 { margin:4px 0; font-size:20px; } h2 { margin:10px 0 2px; font-size:13px; color:#999; }
+</style>
+</head>
+<body>
+<div id="head">
+  <button id="pad" title="pat his head"></button><div class="lens"></div>
+  <canvas id="c" width="480" height="800"></canvas><div class="chin"></div>
+</div>
+<div id="panel">
+  <h1>LEO</h1><div>Move the mouse over his screen: it is the finger. Drag sideways to swipe, hold 2 s for the next screen.</div>
+  <h2>Feelings</h2><div id="feels"></div>
+  <h2>Screens</h2><div id="screens"></div>
+  <h2>Actions</h2><div id="acts"></div>
+</div>
+<script>
+const X_HEART=1, X_SPIRAL=2, X_TEARS=4, X_GLASSES=8, X_QUESTION=16, X_BLUSH=32, X_TONGUE=64, X_ZZZ=128,
+      X_BOUNCE=256, X_SWEAT=512, X_SHAKE=1024, X_SWAY=2048, X_KISS=4096;
+// name, left eye [w,h,r,dy,top,slope,bot], right eye, colour, pupil, gx, gy, brows [gap,tilt], mouth [w,curve,open,skew], extras
+const FEEL = [
+// FACE TABLE BEGIN
+    ["neutral",   [136,176,62,0,0,0,0],       [136,176,62,0,0,0,0],       0xFFB52E, 46, 0, 0,     [34,-4],  [34,-4],  [72,14,0,0],    0],
+    ["happy",     [150,170,70,-6,0,0,44],     [150,170,70,-6,0,0,44],     0xFFC531, 44, 0, 0,     [40,-10], [40,-10], [130,36,0,0],   X_BLUSH],
+    ["laughing",  [152,150,70,-10,0,0,62],    [152,150,70,-10,0,0,62],    0xFFD84A, 0, 0, 0,      [46,-16], [46,-16], [150,24,72,0],  X_BOUNCE],
+    ["love",      [156,170,70,0,0,0,0],       [156,170,70,0,0,0,0],       0xFF3D6E, 0, 0, 0,      [40,-12], [40,-12], [100,30,0,0],   X_HEART|X_BLUSH],
+    ["sad",       [132,160,58,18,32,-48,0],   [132,160,58,18,32,-48,0],   0x5B9BFF, 54, 0, 40,    [22,-30], [22,-30], [90,-32,0,0],   0],
+    ["crying",    [140,128,54,16,30,-40,22],  [140,128,54,16,30,-40,22],  0x3F7BEA, 40, 0, 20,    [28,-40], [28,-40], [104,-24,36,0], X_TEARS],
+    ["angry",     [146,138,40,8,40,62,0],     [146,138,40,8,40,62,0],     0xFF4330, 40, 0, 10,    [0,44],   [0,44],   [96,-20,0,0],   0],
+    ["surprised", [146,206,73,-12,0,0,0],     [146,206,73,-12,0,0,0],     0xFFE38A, 28, 0, 0,     [52,0],   [52,0],   [76,0,54,0],    0],
+    ["scared",    [112,172,56,-4,0,0,0],      [112,172,56,-4,0,0,0],      0xBFE8FF, 20, 0, 0,     [36,-40], [36,-40], [96,-10,28,0],  X_SWEAT|X_SHAKE],
+    ["thinking",  [130,142,54,8,24,12,0],     [140,180,62,-10,0,0,0],     0x45E0C4, 46, 60, -70,  [14,14],  [52,-14], [56,0,0,16],    X_QUESTION],
+    ["confused",  [150,190,66,-6,0,0,0],      [112,118,46,16,20,-18,0],   0xB79CFF, 40, 0, 0,     [50,-26], [10,26],  [92,-6,0,-20],  0],
+    ["sleepy",    [142,150,60,26,60,-10,8],   [142,150,60,26,60,-10,8],   0xC98F35, 46, 0, 30,    [18,-10], [18,-10], [40,4,18,0],    X_ZZZ],
+    ["relaxed",   [152,124,58,14,42,0,24],    [152,124,58,14,42,0,24],    0x8FE388, 44, 0, 0,     [34,-6],  [34,-6],  [108,24,0,0],   0],
+    ["dizzy",     [146,168,73,0,0,0,0],       [146,168,73,0,0,0,0],       0xB5E655, 0, 0, 0,      [44,-24], [22,16],  [112,0,24,18],  X_SPIRAL|X_SWAY],
+    ["wink",      [150,150,64,-2,0,0,70],     [136,180,62,0,0,0,0],       0xFFB52E, 46, 0, 0,     [20,6],   [48,-14], [118,32,0,-16], 0],
+    ["cool",      [136,150,50,0,0,0,0],       [136,150,50,0,0,0,0],       0xFFB52E, 0, 0, 0,      [34,6],   [44,-6],  [100,18,0,-26], X_GLASSES],
+    ["confident", [146,150,44,2,30,26,14],    [146,150,44,2,30,26,14],    0xFF9A0D, 46, 0, 0,     [14,18],  [42,-10], [112,20,0,-28], 0],
+    ["shy",       [122,142,60,20,6,-20,28],   [122,142,60,20,6,-20,28],   0xFF9E8A, 52, -50, 60,  [30,-20], [30,-20], [44,10,0,6],    X_BLUSH],
+    ["silly",     [156,196,76,-10,0,0,0],     [124,130,56,10,0,0,52],     0xFF9F1C, 38, 0, 0,     [44,-12], [18,14],  [120,30,26,-8], X_TONGUE],
+    ["kiss",      [140,130,60,0,0,0,60],      [140,130,60,0,0,0,60],      0xFF6FA0, 0, 0, 0,      [40,-14], [40,-14], [34,0,38,0],    X_BLUSH|X_KISS],
+// FACE TABLE END
+];
+const g2d = document.getElementById('c').getContext('2d');
+const rnd = (a,b) => a + Math.random()*(b-a);
+const hex = (c,o=255) => `rgba(${c>>16&255},${c>>8&255},${c&255},${o/255})`;
+const mix = (c1,c2,m) => [16,8,0].reduce((v,s) => v | Math.round(((c1>>s&255)*m + (c2>>s&255)*(255-m))/255) << s, 0);
+
+// ---- the same drawing helpers as leo_face.cc
+function box(x,y,w,h,r,c,o=255){ if(w<=0||h<=0) return; g2d.fillStyle=hex(c,o); g2d.beginPath(); g2d.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2))); g2d.fill(); }
+const disc = (x,y,r,c,o) => box(x-r,y-r,2*r,2*r,r,c,o);
+function line(x1,y1,x2,y2,w,c){ g2d.strokeStyle=hex(c); g2d.lineWidth=w; g2d.lineCap='round'; g2d.beginPath(); g2d.moveTo(x1,y1); g2d.lineTo(x2,y2); g2d.stroke(); }
+function tri(x1,y1,x2,y2,x3,y3,c){ g2d.fillStyle=hex(c); g2d.beginPath(); g2d.moveTo(x1,y1); g2d.lineTo(x2,y2); g2d.lineTo(x3,y3); g2d.fill(); }
+function arc(x,y,r,w,a0,a1,c){ if(r<=w) return; g2d.strokeStyle=hex(c); g2d.lineWidth=w; g2d.lineCap='round'; g2d.beginPath();
+  a0%=360; a1%=360; if(a1<=a0) a1+=360; g2d.arc(x,y,r-w/2,a0*Math.PI/180,a1*Math.PI/180); g2d.stroke(); }
+function heart(x,y,w,c){ const r=w*.27; disc(x-w*.23,y-w*.13,r,c); disc(x+w*.23,y-w*.13,r,c); tri(x-w*.48,y-w*.01,x+w*.48,y-w*.01,x,y+w*.48,c); box(x-w*.2,y-w*.12,w*.4,w*.14,0,c); }
+function drop(x,y,r,c){ disc(x,y,r,c); tri(x-r+1,y-r/2,x+r-1,y-r/2,x,y-r*2.6,c); disc(x-r/3,y-r/4,r/4,0xFFFFFF); }
+
+function drawEye(f,i){
+  const e=f.eye[i], color=f.color, left=e.x-e.w/2, top=e.y-e.h/2;
+  if (f.extra&X_HEART){
+    if (e.h<60){ box(left,top,e.w,e.h,e.h/2,color); return; }
+    const w=(e.w+(f.tick%24<4?8:0))*f.amount/100;
+    heart(e.x,e.y,w+16,mix(color,0,70)); heart(e.x,e.y,w,color); disc(e.x-w*.28,e.y-w*.2,w/14,0xFFFFFF); return;
+  }
+  box(left-14,top-14,e.w+28,e.h+28,e.r+14,color,28); box(left-6,top-6,e.w+12,e.h+12,e.r+6,color,70); box(left,top,e.w,e.h,e.r,color);
+  let pr=e.w*f.pupil/200; const ir=Math.min(pr*1.35,e.h/2-6);
+  if (f.pupil>0&&ir>8){
+    pr=Math.min(pr,ir-4);
+    const rx=Math.max(0,e.w/2-ir-6), ry=Math.max(0,e.h/2-ir-6);
+    const px=e.x+Math.max(-rx,Math.min(rx,f.px)), py=e.y+Math.max(-ry,Math.min(ry,f.py));
+    disc(px,py,ir,mix(color,0,150)); disc(px,py,pr,0x1A0D02);
+    disc(px-pr*.4,py-pr*.42,Math.max(3,pr*.36),0xFFFFFF); disc(px+pr*.42,py+pr*.36,Math.max(2,pr*.16),0xFFFFFF,200);
+  }
+  if (f.extra&X_SPIRAL){
+    const turn=(f.tick*22)%360, way=i==0?turn:360-turn, size=Math.min(e.w,e.h)/2-10;
+    for(let k=0;k<4;k++) arc(e.x,e.y,size-k*15,9,way+k*95,way+k*95+250,0x16240A);
+  }
+  const cut=e.h*e.top/100;
+  if (cut>0||e.slope!=0){
+    const inner=i==0?1:-1, yl=top+cut-inner*e.slope/2, yr=top+cut+inner*e.slope/2;
+    const x1=left-16, x2=left+e.w+16, high=Math.min(yl,yr), low=Math.max(yl,yr);
+    box(x1,top-18,x2-x1,high-(top-18),0,0);
+    if (low>high) tri(x1,high-1,x2,high-1,yl>yr?x1:x2,low,0);
+  }
+  if (e.bot>0){ const d=e.w*1.6, edge=top+e.h-e.h*e.bot/100; box(e.x-d/2,edge,d,d,d/2,0); }
+}
+function drawGlasses(f){
+  const down=-(100-f.amount)*3;
+  for(let i=0;i<2;i++){
+    const cx=f.eye[i].x, cy=f.eye[i].y+down;
+    box(cx-92,cy-66,184,126,40,0x8C96AA); box(cx-85,cy-59,170,112,34,0x161A24); box(cx-66,cy+20,132,12,6,f.color,60);
+    const g=(f.tick*6)%340-80; if(g>-55&&g<55) line(cx+g-14,cy+34,cx+g+22,cy-40,14,0x55607A);
+    line(cx-58,cy-34,cx-30,cy-42,9,0xFFFFFF);
+  }
+  line(f.eye[0].x+86,f.eye[0].y-30+down,f.eye[1].x-86,f.eye[1].y-30+down,12,0x8C96AA);
+}
+function drawMouth(f){
+  const half=f.mw/2; if(half<=0) return;
+  if (f.mo>6){
+    for(let x=-half;x<half;x+=4){
+      const u=(x+2)/half, k=Math.max(0,1-u*u), y=f.my+f.mc*(k-.5)*.6+f.ms*u*.5;
+      const down=5+f.mo*Math.sqrt(k), up=f.mo*.25*Math.sqrt(k); box(f.mx+x,y-up,5,up+down,2,f.color);
+    }
+    if (f.extra&X_TONGUE){ const y=f.my+f.mo; box(f.mx-4,y-8,46,50,22,0xFF5D7A); line(f.mx+19,y,f.mx+19,y+24,4,0xC93655); }
+    return;
+  }
+  let x0,y0;
+  for(let n=0;n<=8;n++){
+    const u=n/4-1, x=f.mx+u*half, y=f.my+f.mc*(.5-u*u)+f.ms*u*.5;
+    if(n) line(x0,y0,x,y,12,f.color); x0=x; y0=y;
+  }
+}
+function drawFace(f){
+  const color=f.color, water=0x8FD3FF;
+  if (f.extra&X_BLUSH) for(let i=0;i<2;i++){
+    const x=f.eye[i].x+(i==0?-22:22), y=f.eye[i].y+116; box(x-44,y-17,88,34,17,0xFF4D7A,70);
+    for(let k=-1;k<=1;k++) line(x+k*20-4,y+8,x+k*20+6,y-8,5,0xFF7A9C);
+  }
+  drawEye(f,0); drawEye(f,1);
+  if (f.extra&X_GLASSES) drawGlasses(f);
+  for(let i=0;i<2;i++){
+    const inner=i==0?1:-1, half=f.brow[i].len/2, b=f.brow[i];
+    line(b.x-half,b.y-inner*b.tilt/2,b.x+half,b.y+inner*b.tilt/2,20,color);
+  }
+  drawMouth(f);
+  if (f.extra&X_TEARS) for(let i=0;i<2;i++){
+    const x=f.eye[i].x+(i==0?-40:40), y0=f.eye[i].y+f.eye[i].h/2+14;
+    box(x-5,y0-26,10,60,5,water,110); drop(x,y0+(f.tick*7+i*60)%150,14,water);
+  }
+  if (f.extra&X_SWEAT) drop(440,170+(f.tick*3)%60,17,water);
+  if (f.extra&X_QUESTION){
+    const y=120+(f.tick%40<20?f.tick%40:40-f.tick%40)/2;
+    arc(410,y,34,13,180,90,color); line(410,y+28,410,y+46,13,color); disc(410,y+72,9,color);
+  }
+  if (f.extra&X_ZZZ) for(let k=0;k<3;k++){
+    const p=(f.tick+k*25)%75, s=10+p/4, x=350+p, y=210-p*1.8;
+    line(x,y,x+s,y,6,color); line(x+s,y,x,y+s,6,color); line(x,y+s,x+s,y+s,6,color);
+  }
+  if (f.extra&X_KISS){ const p=f.tick%50; heart(310+p*2,560-p*4,30+p,0xFF3D6E); }
+}
+
+// ---- wishes and movement, as in Animate()
+const flat = g => [...g[1],...g[2],...g[7],...g[8],...g[9], g[3]>>16&255, g[3]>>8&255, g[3]&255, g[4],g[5],g[6]];
+let v=flat(FEEL[0]), lasting=0, timed=0, timedUntil=0, feel=0, lookX=0, lookY=0, amount=100;
+let blinkAt=0, glanceAt=0, gx=0, gy=0, finger=null, listening=false, speaking=false, note='', noteUntil=0, screen='Eyes', dotsUntil=0, used=0;
+const find = n => FEEL.findIndex(r => r[0]===n);
+function faceSet(n,ms){ if(ms){ timed=find(n); timedUntil=performance.now()+ms; } else { lasting=find(n); timedUntil=0; } }
+function animate(now){
+  const next = now<timedUntil?timed:lasting;
+  if (next!==feel){ if(FEEL[next][10]&~FEEL[feel][10]) amount=0; feel=next; }
+  const g=FEEL[feel], extra=g[10];
+  flat(g).forEach((t,i) => v[i]+=(t-v[i])*.4); amount+=(100-amount)*.25;
+  const e=[v.slice(0,7),v.slice(7,14)], brow=[v.slice(14,16),v.slice(16,18)], mouth=v.slice(18,22), rgb=v.slice(22,25), [pupil,rx,ry]=v.slice(25);
+  let lx,ly;
+  if (finger){ lx=(finger.x-240)/200; ly=(finger.y-340)/260; }
+  else {
+    if (now>=glanceAt){ glanceAt=now+rnd(1200,3800); const mid=Math.random()<.4; gx=mid?0:rnd(-.6,.6); gy=mid?0:rnd(-.4,.4); }
+    lx=gx+rx/100; ly=gy+ry/100;
+  }
+  lx=Math.max(-1,Math.min(1,lx)); ly=Math.max(-1,Math.min(1,ly)); lookX+=(lx-lookX)*.35; lookY+=(ly-lookY)*.35;
+  let blink=0;
+  if (now>=blinkAt){ const t=now-blinkAt; if(t<180) blink=1-Math.abs(t-90)/90; else blinkAt=now+(Math.random()<.14?120:rnd(2000,5500)); }
+  const breath=Math.sin((now%4200)*6.2832/4200), clock=now%100000;
+  let movex=0, movey=breath*4, talk=0;
+  if (speaking){ talk=.5+.5*Math.sin(clock*.019)*Math.sin(clock*.0071+1); movey+=Math.sin(clock*.008)*3; }
+  if (extra&X_BOUNCE) movey-=Math.abs(Math.sin(clock*.012))*14;
+  if (extra&X_SHAKE) movex+=Math.floor(now/40)%2?4:-4;
+  if (extra&X_SWAY){ movex+=Math.sin(clock*.004)*18; movey+=Math.cos(clock*.004)*10; }
+  const f={eye:[],brow:[]}, squint=listening?.86:1;
+  for(let i=0;i<2;i++){
+    const q=e[i], side=i==0?-1:1, near=1+side*lookX*.05, dz=extra&X_SWAY?side*Math.sin(clock*.006)*14:0;
+    const x=240+side*108+lookX*30+movex, full=q[1]*near*squint, w=q[0]*near-breath*1.5, h=Math.max(10,(full+breath*3)*(1-blink));
+    f.eye.push({x, y:340+q[3]+lookY*28+movey+dz, w, h, r:Math.min(q[2],w/2,h/2), top:q[4], slope:q[5]*(1-blink), bot:q[6]*(1-blink)});
+    f.brow.push({x:x+lookX*6, y:340+q[3]+lookY*40+movey-full/2-brow[i][0]-(listening?8:0)+blink*12, len:q[0]*.72, tilt:brow[i][1]});
+  }
+  Object.assign(f,{color:Math.round(rgb[0])<<16|Math.round(rgb[1])<<8|Math.round(rgb[2]), pupil, px:lookX*26, py:lookY*24,
+    mx:240+lookX*14+movex, my:542+lookY*10+movey, mw:mouth[0], mc:mouth[1], mo:mouth[2]+talk*30, ms:mouth[3], extra, amount,
+    tick:Math.floor(now/40)%3000000});
+  drawFace(f);
+}
+
+// ---- the other screens (made-up readings)
+function text(s,x,y,size,c=0xF2EBDD,align='center'){ g2d.fillStyle=hex(c); g2d.font=`${size}px Montserrat, system-ui, sans-serif`; g2d.textAlign=align; g2d.fillText(s,x,y); }
+function status(){
+  text('LEO',30,85,48,0xFFB52E,'left'); text('Battery  11.4 V   55%',30,158,28,0xF2EBDD,'left');
+  box(30,176,420,30,15,0x26262C); box(30,176,231,30,15,0x7ED957);
+  [['State','balancing'],['Speed','0.00 m/s'],['In front','clear'],['On the tray','0 g'],['Slope','0.0\u00B0'],['Wi-Fi','192.168.1.23'],['Main board','connected']]
+    .forEach((r,i)=>{ text(r[0],30,278+i*66,28,0x8D8A84,'left'); text(r[1],450,278+i*66,28,i==6?0x7ED957:0xF2EBDD,'right'); });
+}
+function camera(){ text('What LEO saw',240,115,28); box(0,220,480,360,0,0x20252E); text('(camera snapshot)',240,408,28,0x8D8A84); }
+function digit(x,y,n,c){
+  const seg=[0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F][n];
+  [[18,0,62,0],[76,14,76,66],[76,94,76,146],[18,160,62,160],[4,94,4,146],[4,14,4,66],[18,80,62,80]]
+    .forEach((a,s)=>line(x+a[0],y+a[1],x+a[2],y+a[3],18,seg>>s&1?c:0x17120A));
+}
+function clockScreen(){
+  const d=new Date(), h=d.getHours(), m=d.getMinutes(), c=0xFFB52E;
+  digit(22,240,h/10|0,c); digit(126,240,h%10,c); digit(274,240,m/10|0,c); digit(378,240,m%10,c);
+  if (d.getSeconds()%2==0){ disc(240,292,11,c); disc(240,348,11,c); }
+  text(d.toLocaleDateString('en-GB',{weekday:'long'}),240,500,28);
+  text(d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),240,536,28);
+}
+function chat(){
+  box(0,0,480,800,0,0xFFFFFF); text('Standby',240,34,20,0x000000); text('\u{1F642}',240,390,110,0x000000);
+  box(0,740,480,60,0,0xE0E0E0); text('Hello! I am LEO.',240,777,20,0x000000);
+}
+const ORDER=['Eyes','Status','Camera','Clock','Chat'];
+function show(s){ screen=s; used=performance.now(); dotsUntil=used+2500; marks(); }
+function frame(){
+  const now=performance.now();
+  if (screen!=='Eyes'&&now-used>30000) show('Eyes');
+  g2d.fillStyle='#000'; g2d.fillRect(0,0,480,800);
+  if (screen==='Eyes'){
+    animate(now);
+    if (now<noteUntil) text(note,240,690,note.length<=34?40:28);
+    else if (speaking) text('Sure, I can help with that.',240,685,28);
+  } else ({Status:status,Camera:camera,Clock:clockScreen,Chat:chat})[screen]();
+  if (now<dotsUntil){
+    text(screen,240,752,24,0x8D8A84);
+    ORDER.forEach((s,i)=>disc(180+i*30,776,s===screen?9:5,s===screen?0xFFB52E:0x6A6A70));
+  }
+}
+setInterval(frame,40);
+
+// ---- mouse as the finger, and the buttons
+const cv=document.getElementById('c'); let down=null;
+const at = ev => { const r=cv.getBoundingClientRect(); return {x:(ev.clientX-r.left)*480/r.width, y:(ev.clientY-r.top)*800/r.height}; };
+cv.onpointerdown = ev => { down={...at(ev),t:performance.now()}; cv.setPointerCapture(ev.pointerId); };
+cv.onpointermove = ev => { finger=at(ev); used=performance.now(); };
+cv.onpointerleave = () => { finger=null; };
+cv.onpointerup = ev => {
+  const p=at(ev), dx=p.x-down.x, dy=p.y-down.y, i=ORDER.indexOf(screen);
+  if (Math.abs(dx)>80&&Math.abs(dx)>Math.abs(dy)) show(ORDER[(i+(dx<0?1:4))%5]);
+  else if (performance.now()-down.t>=2000&&Math.hypot(dx,dy)<30) show(ORDER[(i+1)%5]);
+  else dotsUntil=performance.now()+1500;
+};
+function button(where,label,fn){ const b=document.createElement('button'); b.textContent=label; b.onclick=()=>{fn(b); marks();}; document.getElementById(where).appendChild(b); return b; }
+FEEL.forEach(r => button('feels',r[0],()=>{ show('Eyes'); dotsUntil=0; faceSet(r[0],0); }));
+ORDER.forEach(s => button('screens',s,()=>show(s)));
+function pat(){ show('Eyes'); dotsUntil=0; faceSet('happy',2500); note='Hehe, that tickles!'; noteUntil=performance.now()+2500; }
+document.getElementById('pad').onclick=pat;
+button('acts','pat his head',pat);
+button('acts','listening',b=>{ listening=!listening; b.classList.toggle('on',listening); });
+button('acts','speaking',b=>{ speaking=!speaking; b.classList.toggle('on',speaking); });
+button('acts','note',()=>{ show('Eyes'); note='Coming right over'; noteUntil=performance.now()+4000; });
+function marks(){ document.querySelectorAll('#feels button').forEach(b=>b.classList.toggle('on',b.textContent===FEEL[lasting][0])); }
+marks();
+</script>
+</body>
+</html>

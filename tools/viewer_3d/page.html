@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robot 3D balance simulation</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}
+body{font:15px/1.4 "Segoe UI",system-ui,sans-serif;color:#1d2730;background:#cfd8de}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#panel{position:fixed;right:16px;top:16px;width:272px;max-height:calc(100% - 32px);overflow:auto;background:#f8fafbf2;border-radius:10px;padding:16px}
+h1{font-size:17px;margin:0 0 10px}h2{font-size:13px;font-weight:600;margin:14px 0 6px;color:#50606d}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;padding:9px 6px;border:1px solid #b9c5cd;border-radius:7px;background:#fff;color:inherit;cursor:pointer}
+button:hover{border-color:#2f7fc1}button:disabled{opacity:.45;cursor:default}button:active:not(:disabled),button.on{background:#2f7fc1;border-color:#2f7fc1;color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2f7fc1;outline-offset:1px}
+label{display:flex;gap:8px;align-items:center;margin:8px 0;cursor:pointer}
+select{font:inherit;width:100%;padding:8px;border:1px solid #b9c5cd;border-radius:7px;background:#fff;color:inherit}
+input[type=range]{width:100%;accent-color:#2f7fc1}input[type=checkbox]{width:17px;height:17px;accent-color:#2f7fc1}
+dl{display:grid;grid-template-columns:1fr auto;gap:3px 8px;margin:0;font-variant-numeric:tabular-nums}dt{color:#50606d}dd{margin:0;font-weight:600;text-align:right}
+#fell{position:fixed;left:16px;top:16px;background:#a92d23;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600}
+[hidden]{display:none!important}small{display:block;color:#50606d;margin-top:12px}
+@media(max-width:640px){#panel{left:0;right:0;top:auto;bottom:0;width:auto;max-height:46%;border-radius:12px 12px 0 0;padding:12px}}
+</style></head><body>
+<canvas id="c"></canvas><div id="fell" role="status" hidden></div>
+<div id="panel"><h1>Robot balance simulation</h1>
+<dl><dt>Lean</dt><dd id="lean"></dd><dt>Side tilt</dt><dd id="tilt"></dd><dt>Feels slope</dt><dd id="gs"></dd><dt>Feels load</dt><dd id="gl"></dd><dt>Safe speed</dt><dd id="gv"></dd><dt>Heading</dt><dd id="head"></dd><dt>Speed</dt><dd id="speed"></dd><dt>Motor power</dt><dd id="power"></dd><dt>Distance from start</dt><dd id="dist"></dd></dl>
+<h2>Drive and turn (hold, or use arrow keys)</h2>
+<div class="row"><button id="back">Backward</button><button id="fwd">Forward</button></div>
+<div class="row" style="margin-top:6px"><button id="left">Turn left</button><button id="right">Turn right</button></div>
+<div class="row" style="margin-top:6px"><button data-t="90">Left 90&deg;</button><button data-t="-90">Right 90&deg;</button><button data-t="180">Turn around</button></div>
+<h2><label for="ground" style="margin:0">Ground</label></h2><select id="ground"><option value="flat">Flat floor</option><option value="ramp5">5&deg; ramp</option><option value="ramp10">10&deg; ramp</option><option value="ramp15">15&deg; ramp</option><option value="cables">Cables (5 mm)</option><option value="step">Step (10 mm)</option><option value="rough">Rough floor</option><option value="oneside">Left wheel 30 mm higher</option><option value="waves">Uneven left and right</option></select>
+<h2>Push at head height</h2>
+<div class="row"><button data-j="-.35">Light, from front</button><button data-j=".35">Light, from behind</button><button data-j="-.65">Hard, from front</button><button data-j=".65">Hard, from behind</button></div>
+<h2>Crouch: <span id="cr">36</span>&deg;</h2><input id="crouch" type="range" min="36" max="70" value="36" aria-label="Crouch angle">
+<label><input id="cargo" type="checkbox">350 g cargo on the tray</label>
+<label><input id="fix" type="checkbox" checked>Balance angle fix on</label>
+<label><input id="smart" type="checkbox" checked>Smart stance (neural network)</label>
+<label><input id="level" type="checkbox" checked>Legs keep the body level</label>
+<label><input id="sway" type="checkbox">Sway dance (left and right)</label>
+<label><input id="xray" type="checkbox">Show the electronics inside</label>
+<label><input id="skids" type="checkbox" checked>Get-up skids fitted</label>
+<div class="row" style="margin-bottom:6px"><button data-j="1.6">Knock on its face</button><button data-j="-1.6">Knock on its back</button></div>
+<div class="row"><button id="up">Get up by itself</button><button id="reset">Start again</button></div>
+<div class="row" style="margin-top:6px"><button id="slow">Slow motion</button></div>
+<small>Drag to look around, scroll to zoom. The floor has 10 cm squares. Not simulated: sideways pushes, gear play while turning, hard knocks against edges and the servos' strength.</small></div>
+<script>/*PHYSICS*/</script>
+<script>
+const DATA=/*DATA*/null, PARTS=/*PARTS*/null, MESH="/*MESH*/";
+const $ = i => document.getElementById(i), cv = $('c'), gl = cv.getContext('webgl', {antialias: true, stencil: true});
+if (!gl) { $('fell').hidden = false; $('fell').textContent = 'This browser has no 3D graphics (WebGL). Try Chrome or Edge.'; throw Error('no webgl'); }
+
+// ---- drawing ----
+const VS = `attribute vec3 p,n;uniform mat4 M,V;uniform float flat_,gz;varying vec3 N,W;
+void main(){vec4 w=M*vec4(p,1.);if(flat_>.5){w.xy-=(w.z-gz)*vec2(.35,.25);w.z=gz+.4;}W=w.xyz;N=mat3(M)*n;gl_Position=V*w;}`;
+const FS = `precision highp float;varying vec3 N,W;uniform vec3 col,eye;uniform float mode,alpha;
+void main(){
+ if(mode>1.5){gl_FragColor=vec4(.1,.14,.18,.28);return;}
+ if(mode>.5){
+  vec2 g=abs(fract(W.xy/100.+.5)-.5)*100.,b=abs(fract(W.xy/500.+.5)-.5)*500.;
+  float f=clamp(1.-length(W.xy-eye.xy)/3500.,0.,1.),l=max(1.-smoothstep(.6,2.2,min(g.x,g.y)),1.4*(1.-smoothstep(1.2,3.4,min(b.x,b.y))));
+  vec3 m=normalize(N);f*=1.;float hs=clamp(1.+dot(m-vec3(0.,0.,1.),vec3(-.9,.35,1.2)),.45,1.12);
+  gl_FragColor=vec4(hs*mix(vec3(.812,.847,.871),mix(vec3(.87,.89,.905),vec3(.66,.72,.76),l*.7),f),1.);return;}
+ vec3 n=normalize(N),v=normalize(eye-W);if(dot(n,v)<0.)n=-n;
+ vec3 L=normalize(vec3(.5,.45,.9));float d=max(dot(n,L),0.),s=pow(max(dot(n,normalize(L+v)),0.),40.);
+ gl_FragColor=vec4(mode<-.5?col:col*(.42+.18*n.z+.52*d)+s*.12,alpha);}`;
+const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; };
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+const U = {}; for (const k of ['M', 'V', 'flat_', 'gz', 'col', 'eye', 'mode', 'alpha']) U[k] = gl.getUniformLocation(pr, k);
+const raw = Uint8Array.from(atob(MESH), c => c.charCodeAt(0)), q = new Int16Array(raw.buffer), nv = q.length / 3, buf = new Float32Array((nv + 6) * 6);
+for (let i = 0; i < nv; i += 3) {
+  const v = k => [q[(i + k) * 3] / 100, q[(i + k) * 3 + 1] / 100, q[(i + k) * 3 + 2] / 100], a = v(0), b = v(1), c = v(2);
+  const e = b.map((x, j) => x - a[j]), f = c.map((x, j) => x - a[j]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1;
+  [a, b, c].forEach((p, k) => buf.set([...p, n[0] / l, n[1] / l, n[2] / l], (i + k) * 6));
+}
+[[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].forEach((g, i) => buf.set([g[0] * 6000, g[1] * 6000, 0, 0, 0, 1], (nv + i) * 6));
+const robotBuf = gl.createBuffer(), floorBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, robotBuf); gl.bufferData(gl.ARRAY_BUFFER, buf, gl.STATIC_DRAW);
+const use = b => { gl.bindBuffer(gl.ARRAY_BUFFER, b); ['p', 'n'].forEach((k, i) => { const a = gl.getAttribLocation(pr, k); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 24, i * 12); }); };
+let ground = null, floorN = 0; const grounds = {};
+function setGround(name) {
+  ground = grounds[name] = grounds[name] || new Ground(name, DATA.robot.wheel_radius); floorN = 0; if (name === 'flat') return;
+  const L = ground.L.ground, Rg = ground.R.ground, o = [], dx = 2;         // mm
+  const quad = (a, b, c, d) => { const e = b.map((x, j) => x - a[j]), f = d.map((x, j) => x - a[j]); let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; const l = Math.hypot(...n); n = n.map(x => x / l); for (const p of [a, b, c, a, c, d]) o.push(...p, ...n); };
+  for (let x = -4400; x < 4400; x += dx) { const a = L(x / 1000) * 1000, b = L((x + dx) / 1000) * 1000, c = Rg(x / 1000) * 1000, d = Rg((x + dx) / 1000) * 1000;
+    quad([x, 40, a], [x + dx, 40, b], [x + dx, 4000, b], [x, 4000, a]); quad([x, -4000, c], [x + dx, -4000, d], [x + dx, -40, d], [x, -40, c]); quad([x, -40, c], [x + dx, -40, d], [x + dx, 40, b], [x, 40, a]); }
+  floorN = o.length / 6; gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.STATIC_DRAW);
+}
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+// turn about Y (the top moves to +X for t > 0), then move by x and z
+const ry = (t, x, z) => { const c = Math.cos(t), s = Math.sin(t); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, 0, z, 1]); };
+PARTS.forEach(p => p.rgb = [1, 3, 5].map(i => parseInt(p.color.slice(i, i + 2), 16) / 255));
+
+// ---- the legs: same four-bar geometry as the CAD ----
+const rx = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
+const place = (a, x, y, z) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, x, y, z, 1]); };   // turn left by a, then move
+function pose() {
+  const X = sim.x * 1000, H = sim.legs.map(legHeight), hz = (H[0] + H[1]) / 2, out = {};
+  const B = mul(mul(place(sim.turn, X, sim.y * 1000, sim.z * 1000), rx(sim.roll)), ry(sim.pitch, 0, 0)), leg = sim.legs.map(d => { const c = d * Math.PI / 180, s = shinAngle(c); return { c, s, hx: 105 * Math.sin(c) - 115 * Math.sin(s) }; });
+  const hx = (leg[0].hx + leg[1].hx) / 2; out.torso = out.cargo = mul(B, ry(0, hx, hz + 36));
+  leg.forEach(({ c, s, hx: h }, k) => {                                 // k = 0: left, +Y
+    const S = 'LR'[k], ax = hx - h, az = hz - H[k], kx = ax - 115 * Math.sin(s), kz = az + 115 * Math.cos(s), ux = hx + 34, uz = hz - 23.9, lx = kx + 22 * Math.sin(s), lz = kz - 22 * Math.cos(s);
+    out['thigh' + S] = mul(B, ry(c, hx, hz)); out['shin' + S] = out['motor' + S] = mul(B, ry(-s, kx, kz)); out['tie' + S] = mul(B, ry(Math.atan2(uz - lz, lx - ux), ux, uz));
+    out['tyre' + S] = out['hub' + S] = mul(B, ry(sim.s[2] + sim.s[0] - (k ? -1 : 1) * sim.turn * 120 / 33.5, ax, az));
+  });
+  return out;
+}
+
+let sim, yaw = .75, el = .22, dist = 1150, slow = false, camX = 0, camY = 0;
+function stand() {
+  sim = new BalanceSim(DATA, +$('crouch').value, $('cargo').checked ? 1 : 0, ground); sim.smart = $('smart').checked; $('crouch').disabled = sim.smart; sim.level = $('level').checked; sim.skids = $('skids').checked; sim.sway = $('sway').checked; sim.setBody(); sim.fix = $('fix').checked; camX = camY = 0;
+  if (!sim.fix) { sim.s[0] = -sim.angle * Math.PI / 180; const i = sim.imu(); sim.late = [i, i]; sim.zeroTheta = i[0]; }
+}
+function draw() {
+  const w = cv.clientWidth, h = cv.clientHeight, dp = Math.min(devicePixelRatio || 1, 2), W = Math.round(w * dp), H = Math.round(h * dp);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const small = w <= 640, D = dist * (small ? 1.7 : 1); camX += (sim.x * 1000 - camX) * .08; camY += (sim.y * 1000 - camY) * .08;
+  const at = [camX, camY, 190 + sim.z * 1000], E = [at[0] + D * Math.cos(el) * Math.cos(yaw), at[1] + D * Math.cos(el) * Math.sin(yaw), at[2] + D * Math.sin(el)];
+  const F = at.map((a, i) => (a - E[i]) / D), rl = Math.hypot(F[0], F[1]), R = [F[1] / rl, -F[0] / rl, 0], T = [R[1] * F[2], -R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], f = 1 / Math.tan(.33), n = 30, z = 9000;
+  const P = new Float32Array([f * h / w, 0, 0, 0, 0, f, 0, 0, small ? 0 : .2, small ? -.42 : 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]);
+  const V = mul(P, new Float32Array([R[0], T[0], -F[0], 0, R[1], T[1], -F[1], 0, R[2], T[2], -F[2], 0, -dot(R, E), -dot(T, E), dot(F, E), 1]));
+  gl.viewport(0, 0, W, H); gl.clearColor(.812, .847, .871, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.uniformMatrix4fv(U.V, false, V); gl.uniform3fv(U.eye, E); gl.uniform1f(U.alpha, 1); gl.uniform1f(U.flat_, 0);
+  use(robotBuf); gl.uniform1f(U.mode, 1); gl.uniformMatrix4fv(U.M, false, place(0, Math.round(camX / 500) * 500, Math.round(camY / 500) * 500, floorN ? -8 : 0)); gl.drawArrays(gl.TRIANGLES, nv, 6);
+  if (floorN) { use(floorBuf); gl.uniformMatrix4fv(U.M, false, ry(0, 0, 0)); gl.drawArrays(gl.TRIANGLES, 0, floorN); use(robotBuf); }
+  const X = pose(), x = $('xray').checked, show = p => (p.body !== 'cargo' || sim.cargoGoal > 0) && (p.name !== 'skids' || sim.skids);
+  const one = p => { gl.uniformMatrix4fv(U.M, false, X[p.name] || X[p.body]); gl.uniform3fv(U.col, p.rgb); gl.drawArrays(gl.TRIANGLES, p.start * 3, p.n * 3); };
+  // the shadow: every part pressed flat on the floor, each pixel darkened once
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.depthMask(false);
+  gl.disable(gl.DEPTH_TEST); gl.uniform1f(U.gz, sim.z * 1000 - 33.5); gl.uniform1f(U.flat_, 1); gl.uniform1f(U.mode, 2); PARTS.filter(show).forEach(one);
+  gl.uniform1f(U.flat_, 0); gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  const ghost = p => x && ['torso', 'lid', 'head', 'cover'].includes(p.name);
+  PARTS.forEach(p => { if (show(p) && !ghost(p)) { gl.uniform1f(U.mode, p.name === 'eyes' ? -1 : 0); one(p); } });
+  if (x) { gl.uniform1f(U.mode, 0); gl.uniform1f(U.alpha, .16); gl.enable(gl.BLEND); gl.depthMask(false); PARTS.filter(ghost).forEach(one); gl.depthMask(true); }
+}
+
+// ---- controls ----
+let peak = 0, last = 0, acc = 0;
+function panel() {
+  peak = Math.max(Math.abs(sim.command), peak * .96);
+  const no0 = s => s.replace(/^-(0(\.0+)?)$/, '$1');
+  $('lean').textContent = no0((sim.pitch * 180 / Math.PI).toFixed(1)) + '\u00b0'; $('speed').textContent = no0(sim.v.toFixed(2)) + ' m/s';
+  $('power').textContent = Math.round(peak) + ' %'; $('dist').textContent = (Math.hypot(sim.x, sim.y) * 100).toFixed(0) + ' cm'; $('cr').textContent = Math.round(sim.cmd); $('tilt').textContent = no0((sim.roll * 180 / Math.PI).toFixed(1)) + '\u00b0';
+  const g = sim.smart && sim.guess; $('gs').textContent = g ? no0(g.slope.toFixed(0)) + '\u00b0' : '-'; $('gl').textContent = g ? Math.round(g.cargo * 35) * 10 + ' g' : '-'; $('gv').textContent = g ? g.speed.toFixed(2) + ' m/s' : '-';
+  const hd = Math.round(sim.turn * 180 / Math.PI); $('head').textContent = hd ? Math.abs(hd) + '\u00b0 ' + (hd > 0 ? 'left' : 'right') : '0\u00b0';
+  $('fell').hidden = !sim.fallen; $('up').disabled = !sim.fallen || !!sim.up || sim.tipped;
+  $('fell').textContent = sim.tipped ? 'It tipped over sideways.' : sim.up ? 'Trying to get up...' : sim.gaveUp ? 'It could not get up: the wheel motors are too weak from here.' : 'It fell over.';
+}
+function frame(t) { acc += Math.min(.05, (t - last) / 1000) * (slow ? .2 : 1); last = t; while (acc >= sim.dt) { sim.step(); acc -= sim.dt; } draw(); panel(); requestAnimationFrame(frame); }
+function hold(b, v, key = 'asked') {
+  const on = e => { e.preventDefault(); sim[key] = v; b.classList.add('on'); }, off = () => { if (b.classList.contains('on')) sim[key] = 0; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', on); ['pointerup', 'pointerleave', 'pointercancel', 'blur', 'keyup'].forEach(k => b.addEventListener(k, off));
+  b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') on(e); });
+}
+hold($('fwd'), .3); hold($('back'), -.3); hold($('left'), 1.2, 'turnAsked'); hold($('right'), -1.2, 'turnAsked');
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => sim.turnBy += b.dataset.t * Math.PI / 180);
+const KEYS = {ArrowUp: ['asked', .3], ArrowDown: ['asked', -.3], ArrowLeft: ['turnAsked', 1.2], ArrowRight: ['turnAsked', -1.2]};
+addEventListener('keydown', e => { const v = KEYS[e.key]; if (v && e.target.type !== 'range' && e.target.tagName !== 'SELECT') { e.preventDefault(); sim[v[0]] = v[1]; } });
+addEventListener('keyup', e => { if (KEYS[e.key]) sim[KEYS[e.key][0]] = 0; }); addEventListener('blur', () => sim.asked = sim.turnAsked = 0);
+$('ground').onchange = e => { setGround(e.target.value); stand(); }; $('smart').onchange = e => { sim.smart = e.target.checked; $('crouch').disabled = sim.smart; if (!sim.smart) { sim.guess = null; sim.trim = 0; sim.crouchGoal = +$('crouch').value; } };
+$('level').onchange = e => sim.level = e.target.checked; $('sway').onchange = e => sim.sway = e.target.checked;
+$('skids').onchange = e => { sim.skids = e.target.checked; sim.setBody(); }; $('up').onclick = () => { sim.gaveUp = false; $('sway').checked = false; sim.standUp(); };
+document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { if (!sim.fallen) sim.shove(+b.dataset.j); });
+$('crouch').oninput = e => sim.crouchGoal = +e.target.value; $('cargo').onchange = e => sim.cargoGoal = e.target.checked ? 1 : 0; $('fix').onchange = e => sim.fix = e.target.checked;
+$('slow').onclick = e => { slow = !slow; e.target.classList.toggle('on', slow); }; $('reset').onclick = stand;
+let ptr = null;
+cv.onpointerdown = e => { ptr = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+cv.onpointermove = e => { if (!ptr) return; yaw -= (e.clientX - ptr[0]) * .007; el = Math.max(.02, Math.min(1.45, el + (e.clientY - ptr[1]) * .005)); ptr = [e.clientX, e.clientY]; };
+cv.onpointerup = cv.onpointercancel = () => ptr = null;
+cv.addEventListener('wheel', e => { e.preventDefault(); dist = Math.max(450, Math.min(3000, dist * Math.exp(e.deltaY * .001))); }, {passive: false});
+setGround('flat'); stand(); requestAnimationFrame(t => { last = t; frame(t); });
+</script></body></html>

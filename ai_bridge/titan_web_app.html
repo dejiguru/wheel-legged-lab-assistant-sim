@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Titan — Live Voice, Eyes & Vision Tester</title>
+  <style>
+    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --ok:#2ea043; --warn:#d29922; --err:#f85149; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--fg); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    h1 { margin:0 0 4px; font-size:18px; }
+    .sub { font-size:12px; color:var(--muted); margin-bottom:10px; }
+    /* Portrait 4.3" Guition Eye Simulator */
+    .eyes-shell { background:#05070a; border:3px solid #2d333b; border-radius:20px; height:240px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; position:relative; }
+    .eyes-row { display:flex; gap:36px; align-items:center; }
+    .eye { width:62px; height:84px; border-radius:28px; background:#38bdf8; box-shadow:0 0 28px #38bdf877; transition:all .22s ease; }
+    .eyes-shell.blink .eye { height:8px; border-radius:6px; }
+    .eyes-shell.happy .eye { background:#34d399; box-shadow:0 0 30px #34d39999; height:52px; border-radius:36px 36px 12px 12px; transform:translateY(-6px); }
+    .eyes-shell.thinking .eye { background:#fbbf24; box-shadow:0 0 26px #fbbf2488; height:36px; transform:translateX(10px); }
+    .eyes-shell.listening .eye { background:#60a5fa; box-shadow:0 0 34px #60a5faaa; height:96px; width:68px; }
+    .eyes-shell.sleep .eye { background:#475569; box-shadow:none; height:10px; width:56px; }
+    .state-pill { position:absolute; top:10px; left:12px; font-size:11px; font-family:monospace; padding:3px 8px; border-radius:999px; background:#161b22; border:1px solid var(--border); color:#93c5fd; }
+    video { width:100%; height:220px; background:#05070a; border-radius:10px; object-fit:cover; border:1px solid var(--border); }
+    .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    button { background:#21262d; color:var(--fg); border:1px solid var(--border); padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
+    button:hover { border-color:var(--accent); }
+    button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+    button.ok { background:var(--ok); border-color:var(--ok); color:#fff; font-weight:600; }
+    button.danger { color:#ff7b72; }
+    input[type=text] { flex:1; min-width:180px; background:#0d1117; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:9px 11px; font-size:14px; }
+    .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px; height:150px; overflow-y:auto; white-space:pre-wrap; }
+    .reply-box { margin-top:10px; padding:10px 12px; border-radius:8px; background:#0d1117; border:1px solid var(--border); font-size:14px; min-height:48px; }
+    .badge { font-size:11px; color:var(--muted); margin-top:4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- LEFT: Eyes + Voice + Chat -->
+    <div class="card">
+      <h1>Titan — Live AI &amp; Eyes Tester</h1>
+      <div class="sub">Simulates your Guition 4.3" ESP32-P4 Head + Base ESP32 UART (115200)</div>
+
+      <div id="eyes" class="eyes-shell">
+        <span id="eyeState" class="state-pill">IDLE (BLINKING)</span>
+        <div class="eyes-row"><div class="eye"></div><div class="eye"></div></div>
+      </div>
+
+      <div class="row">
+        <button id="btnWake" class="ok">🎙️ Hands-Free Xiaozhi (VAD)</button>
+        <button id="btnSpeak" class="primary">🎤 Speak Once (Xiaozhi)</button>
+        <button id="btnStopTts">🔇 Stop Voice</button>
+      </div>
+      <div style="margin-top:8px;height:6px;background:#0d1117;border:1px solid var(--border);border-radius:999px;overflow:hidden;">
+        <div id="vadMeter" style="height:100%;width:0%;background:var(--ok);transition:width .06s linear;"></div>
+      </div>
+
+      <div class="row">
+        <input id="txtInput" type="text" placeholder='Type: "crouch", "what do you see?", "wake up"...' />
+        <button id="btnSend" class="primary">Send</button>
+      </div>
+
+      <div id="replyBox" class="reply-box">Titan is ready. Click <b>Start Webcam</b> or <b>Share PC Screen</b>, then speak or type!</div>
+      <audio id="audioPlayer" controls style="width:100%;margin-top:8px;display:none;"></audio>
+      <div id="providerBadge" class="badge">Provider: waiting...</div>
+    </div>
+
+    <!-- RIGHT: Live Webcam / Screen Share + Vision + UART -->
+    <div class="card">
+      <h1>Vision (Webcam / PC Screen)</h1>
+      <div class="sub">Snaps a live JPEG → Gemini Flash (if key set) or live Xiaozhi Cloud VLM</div>
+      <video id="vid" autoplay playsinline muted></video>
+      <canvas id="cap" hidden></canvas>
+
+      <div class="row">
+        <button id="btnCam" class="primary">📷 Start Webcam</button>
+        <button id="btnScreen">🖥️ Share PC Screen</button>
+        <button id="btnLook" class="ok">👁️ Look &amp; Describe</button>
+      </div>
+
+      <div class="sub" style="margin-top:12px;margin-bottom:4px;">Quick Base ESP32 UART Commands (115200 baud)</div>
+      <div class="row" style="margin-top:0;">
+        <button onclick="sendMotor('wake_up')">WAKE</button>
+        <button onclick="sendMotor('crouch')">CROUCH</button>
+        <button onclick="sendMotor('stand')">STAND</button>
+        <button onclick="sendMotor('sway')">SWAY</button>
+        <button onclick="sendMotor('bounce')">BOUNCE</button>
+        <button onclick="sendMotor('cargo_mode')">CARGO</button>
+        <button onclick="sendMotor('sleep')">SLEEP</button>
+        <button class="danger" onclick="sendMotor('stop')">STOP</button>
+      </div>
+
+      <div class="sub" style="margin-top:12px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;">
+        <span>Simulated Base Sensors (live to Xiaozhi MCP <code>get_robot_status</code>)</span>
+        <span id="tofBadge" style="font-family:monospace;color:#34d399;font-weight:600;">CLEAR (840mm)</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;">
+        <label>ToF Distance: <b id="valTof">840</b> mm
+          <input id="simTof" type="range" min="50" max="2000" value="840" style="width:100%;" />
+        </label>
+        <label>MPU6050 Pitch: <b id="valPitch">0.4</b>°
+          <input id="simPitch" type="range" min="-15" max="15" step="0.2" value="0.4" style="width:100%;" />
+        </label>
+        <label>Wheel Speed: <b id="valVel">0.00</b> m/s
+          <input id="simVel" type="range" min="0" max="0.50" step="0.02" value="0" style="width:100%;" />
+        </label>
+        <label>3S LiPo: <b id="valBatt">11.4</b> V
+          <input id="simBatt" type="range" min="9.6" max="12.6" step="0.1" value="11.4" style="width:100%;" />
+        </label>
+        <label style="grid-column:span 2;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="simStall" type="checkbox" /> Simulate Wheel Stall (encoder mismatch)
+        </label>
+      </div>
+
+      <div class="sub" style="margin-top:12px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;">
+        <span>Live UART / WebSocket Log (timestamps + latency)</span>
+        <button onclick="document.getElementById('log').textContent=''" style="padding:2px 8px;font-size:11px;">Clear</button>
+      </div>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+
+  <script>
+    const eyes = document.getElementById('eyes');
+    const eyeState = document.getElementById('eyeState');
+    const vid = document.getElementById('vid');
+    const cap = document.getElementById('cap');
+    const replyBox = document.getElementById('replyBox');
+    const audioPlayer = document.getElementById('audioPlayer');
+    const providerBadge = document.getElementById('providerBadge');
+    const logEl = document.getElementById('log');
+    const txtInput = document.getElementById('txtInput');
+
+    let stream = null;
+    let wakeOn = false;
+    let rec = null;
+
+    let liveTimer = null;
+    function startLiveTimer(label) {
+      stopLiveTimer();
+      const t0 = performance.now();
+      liveTimer = setInterval(() => {
+        const s = ((performance.now() - t0) / 1000).toFixed(1);
+        eyeState.textContent = `${label} (${s}s)`;
+      }, 150);
+      return t0;
+    }
+    function stopLiveTimer() {
+      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+    }
+
+    function log(msg) {
+      const d = new Date();
+      const t = d.toTimeString().slice(0, 8) + '.' + Math.floor(d.getMilliseconds() / 100);
+      logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent;
+    }
+
+    function setEye(mode, label) {
+      eyes.className = 'eyes-shell ' + (mode === 'idle' ? '' : mode);
+      eyeState.textContent = label || mode.toUpperCase();
+    }
+
+    setInterval(() => {
+      if (eyes.className === 'eyes-shell') {
+        eyes.classList.add('blink');
+        setTimeout(() => eyes.classList.remove('blink'), 180);
+      }
+    }, 3600);
+
+    function stopAllAudio() {
+      stopStreamPlayback();
+      setWaiting(false);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'abort' }));
+      }
+      try { audioPlayer.pause(); audioPlayer.currentTime = 0; } catch {}
+      try { speechSynthesis.cancel(); } catch {}
+    }
+
+    function playOggBase64(b64) {
+      stopAllAudio();
+      audioPlayer.style.display = 'block';
+      audioPlayer.src = 'data:audio/ogg;codecs=opus;base64,' + b64;
+      const p = audioPlayer.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          log('Autoplay blocked by browser — press Play on the audio bar above (no robot TTS fallback!).');
+        });
+      }
+    }
+
+    function speak(text) {
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.rate = 1.02;
+        speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    // Live WebSocket to local bridge (persistent streaming Xiaozhi proxy!)
+    let playCtx = null, nextPlayTime = 0, activeSources = [];
+    let streamSentences = [], isPlayingStream = false, waitingForReply = false, replyTimeout = null, lastSttTime = 0;
+
+    function setWaiting(on) {
+      waitingForReply = on;
+      if (replyTimeout) { clearTimeout(replyTimeout); replyTimeout = null; }
+      if (on) replyTimeout = setTimeout(() => { waitingForReply = false; }, 7500);
+    }
+
+    function ensurePlayCtx() {
+      if (!playCtx) {
+        playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      }
+      if (playCtx.state === 'suspended') playCtx.resume().catch(() => {});
+      return playCtx;
+    }
+
+    function stopStreamPlayback() {
+      for (const s of activeSources) { try { s.stop(); } catch {} }
+      activeSources = [];
+      nextPlayTime = 0;
+      isPlayingStream = false;
+    }
+
+    function playPcm24kChunk(arrayBuf) {
+      const ctx = ensurePlayCtx();
+      // Ensure even byte length and aligned Int16 view
+      const byteLen = arrayBuf.byteLength & ~1;
+      if (byteLen < 2) return;
+      const int16 = new Int16Array(arrayBuf, 0, byteLen / 2);
+      const buf = ctx.createBuffer(1, int16.length, 24000);
+      const ch = buf.getChannelData(0);
+      // 0.85 gain headroom prevents inter-sample clipping during 24kHz -> 48kHz browser resampling
+      const scale = 0.85 / 32768;
+      for (let i = 0; i < int16.length; i++) ch[i] = int16[i] * scale;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      // 240 ms initial jitter buffer eliminates packet gaps/stutter over high-latency links
+      const lead = isPlayingStream ? 0.04 : 0.24;
+      const startAt = Math.max(ctx.currentTime + lead, nextPlayTime);
+      src.start(startAt);
+      nextPlayTime = startAt + buf.duration;
+      isPlayingStream = true;
+      activeSources.push(src);
+      src.onended = () => {
+        activeSources = activeSources.filter(x => x !== src);
+        if (activeSources.length === 0) {
+          isPlayingStream = false;
+          if (vadSingleShot && vadActive) stopVadMic();
+          else if (vadActive) setEye('listening', 'HANDS-FREE (LIVE WS)');
+        }
+      };
+    }
+
+    const ws = new WebSocket(`ws://${location.host}/xiaozhi`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'hello', version: 1, audio_params: { format: 'opus', sample_rate: 16000, channels: 1, frame_duration: 60 } }));
+      log('WS connected to persistent Xiaozhi proxy');
+    };
+    ws.onmessage = async (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        playPcm24kChunk(ev.data);
+        return;
+      }
+      try {
+        const j = JSON.parse(ev.data);
+        if (j.type === 'hello') {
+          log(`Xiaozhi WS ready=${j.xiaozhi_ready} MCP=${j.mcp_ready}`);
+        } else if (j.type === 'xz_status') {
+          log(`Xiaozhi status: ${j.status}${j.message ? ' (' + j.message + ')' : ''}`);
+          if (j.status === 'closed' || j.status === 'error' || j.status === 'resetting_stuck_session') setWaiting(false);
+          if (j.status === 'mcp_ready') providerBadge.textContent = 'Live Persistent WS: Connected + MCP Ready ✓';
+        } else if (j.type === 'xz_stt') {
+          stopLiveTimer();
+          lastSttTime = j.elapsedMs || 0;
+          log(`STT (${(lastSttTime / 1000).toFixed(2)}s): "${j.text}"`);
+        } else if (j.type === 'xz_first_audio') {
+          stopLiveTimer();
+          setWaiting(false);
+          const s = ((j.elapsedMs || 0) / 1000).toFixed(2);
+          log(`⚡ FIRST AUDIO in ${s}s!`);
+          setEye('happy', `SPEAKING (first word ${s}s)`);
+        } else if (j.type === 'xz_llm') {
+          if (j.emotion === 'happy') setEye('happy', 'SPEAKING');
+        } else if (j.type === 'xz_tts') {
+          if (j.state === 'start') {
+            streamSentences = [];
+            stopStreamPlayback();
+          } else if (j.state === 'sentence_start' && j.text) {
+            streamSentences.push(j.text);
+            replyBox.textContent = streamSentences.join(' ');
+          } else if (j.state === 'stop') {
+            stopLiveTimer();
+            setWaiting(false);
+            const s = ((j.elapsedMs || 0) / 1000).toFixed(2);
+            log(`TTS stream finished (${s}s total)`);
+            providerBadge.textContent = `Live Persistent WS: Xiaozhi Opus (${s}s total, MCP✓)`;
+          }
+        } else if (j.type === 'snap_request' && j.id) {
+          if (!vid.videoWidth) {
+            ws.send(JSON.stringify({ type: 'snap_response', id: j.id, error: 'Start Webcam or Share PC Screen first' }));
+          } else {
+            cap.width = 640;
+            cap.height = Math.round((vid.videoHeight / vid.videoWidth) * 640);
+            cap.getContext('2d').drawImage(vid, 0, 0, cap.width, cap.height);
+            const b64 = cap.toDataURL('image/jpeg', 0.72);
+            log(`MCP camera_look -> snapped ${Math.round(b64.length * 0.75)}B JPEG`);
+            ws.send(JSON.stringify({ type: 'snap_response', id: j.id, imageBase64: b64 }));
+          }
+        } else if (j.type === 'motor') {
+          const tag = j.source === 'mcp' ? 'MCP -> UART 115200' : (j.source === 'tof' ? 'LOCAL REFLEX' : 'UART 115200 -> Base ESP32');
+          log(`${tag}: ${j.uart}`);
+          if (j.source === 'tof') setEye('thinking', `OBSTACLE! STOP`);
+          else if (j.uart === 'WAKE' || j.uart === 'BOUNCE' || j.uart === 'SWAY') setEye('happy', `${j.source === 'mcp' ? 'MCP' : 'ACTION'}: ${j.uart}`);
+          else if (j.uart === 'SLEEP') setEye('sleep', 'SLEEPING (CROUCHED)');
+          else setEye('happy', `${j.source === 'mcp' ? 'MCP' : 'UART'}: ${j.uart}`);
+          setTimeout(() => { if (eyes.className !== 'eyes-shell sleep' && !isPlayingStream) setEye('idle', 'IDLE (BLINKING)'); }, 2500);
+        }
+      } catch {}
+    };
+
+    async function sendMotor(cmd) {
+      const r = await fetch('/api/motor', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: cmd })
+      });
+      const j = await r.json();
+      if (j.success) log(`CMD ${cmd} -> UART "${j.uart}"`);
+    }
+
+    function stopStream() {
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    }
+
+    document.getElementById('btnCam').onclick = async () => {
+      stopStream();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        vid.srcObject = stream;
+        log('Webcam started');
+      } catch (e) { log('Webcam error: ' + e.message); }
+    };
+
+    document.getElementById('btnScreen').onclick = async () => {
+      stopStream();
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        vid.srcObject = stream;
+        log('PC Screen sharing started');
+      } catch (e) { log('Screen share error: ' + e.message); }
+    };
+
+    async function lookAndDescribe(question) {
+      if (!vid.videoWidth) {
+        replyBox.textContent = 'Click "Start Webcam" or "Share PC Screen" first!';
+        speak('Please start the webcam or share your screen first.');
+        return;
+      }
+      setEye('thinking', 'VLM');
+      const t0 = startLiveTimer('VLM');
+      cap.width = 640;
+      cap.height = Math.round((vid.videoHeight / vid.videoWidth) * 640);
+      cap.getContext('2d').drawImage(vid, 0, 0, cap.width, cap.height);
+      const b64 = cap.toDataURL('image/jpeg', 0.72);
+      log(`VLM -> sending ${Math.round(b64.length * 0.75)}B JPEG...`);
+      const r = await fetch('/api/vision', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: question || 'Describe what you see briefly in one or two English sentences.', imageBase64: b64 })
+      });
+      const j = await r.json();
+      stopLiveTimer();
+      const dt = ((performance.now() - t0) / 1000).toFixed(2);
+      replyBox.textContent = j.reply || 'No response';
+      providerBadge.textContent = `Vision Provider: ${j.provider} (${j.imageBytes}B JPEG, ${dt}s)`;
+      log(`VLM <- (${dt}s): ${j.reply || j.error || 'empty'}`);
+      setEye('happy', `VLM DONE (${dt}s)`);
+      if (j.reply && ws.readyState === WebSocket.OPEN) {
+        ensurePlayCtx();
+        streamSentences = [];
+        setWaiting(true);
+        ws.send(JSON.stringify({ type: 'chat_text', text: 'Read this aloud briefly and naturally: ' + String(j.reply).slice(0, 220) }));
+      } else {
+        setTimeout(() => setEye('idle', 'IDLE (BLINKING)'), 3000);
+      }
+    }
+
+    document.getElementById('btnLook').onclick = () => lookAndDescribe(txtInput.value.trim());
+    document.getElementById('btnStopTts').onclick = () => stopAllAudio();
+
+    function isVisionRequest(text) {
+      const t = String(text || '').trim();
+      if (t.length < 6) return false;
+      return /\b(what is this|what'?s this|what do you see|what can you see|what am i holding|check my screen|describe my screen|describe this|look at this|look at me|see me now|take a look|take a photo|snap a photo)\b/i.test(t);
+    }
+
+    async function handleUserText(text) {
+      const clean = (text || '').trim();
+      if (!clean) return;
+      log(`YOU: ${clean}`);
+      if (isVisionRequest(clean)) {
+        return lookAndDescribe(clean);
+      }
+      ensurePlayCtx();
+      if (ws.readyState === WebSocket.OPEN) {
+        streamSentences = [];
+        setEye('thinking', 'XIAOZHI');
+        startLiveTimer('XIAOZHI');
+        ws.send(JSON.stringify({ type: 'chat_text', text: clean }));
+        return;
+      }
+      setEye('thinking', 'XIAOZHI');
+      const t0 = startLiveTimer('XIAOZHI');
+      const r = await fetch('/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: clean })
+      });
+      const j = await r.json();
+      stopLiveTimer();
+      const dt = ((performance.now() - t0) / 1000).toFixed(2);
+      replyBox.textContent = j.reply;
+      providerBadge.textContent = `Chat Provider: ${j.provider} (total ${dt}s)`;
+      log(`CHAT <- done in ${dt}s (WS ${j.elapsedMs ? (j.elapsedMs / 1000).toFixed(2) + 's' : '?'})`);
+      setEye(j.actions?.length || j.emotion === 'happy' ? 'happy' : 'idle', `SPEAKING (${dt}s)`);
+      if (j.oggBase64) {
+        log(`Playing native Xiaozhi Ogg Opus (${Math.round(j.oggBase64.length * 0.75 / 1024)} KB)`);
+        playOggBase64(j.oggBase64);
+      } else {
+        log('No Xiaozhi Opus audio returned — try sending again.');
+      }
+    }
+
+    document.getElementById('btnSend').onclick = () => {
+      const t = txtInput.value; txtInput.value = ''; handleUserText(t);
+    };
+    txtInput.onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('btnSend').click(); };
+
+    // Live Sensor Simulator -> Xiaozhi MCP get_robot_status
+    const simTof = document.getElementById('simTof');
+    const simPitch = document.getElementById('simPitch');
+    const simVel = document.getElementById('simVel');
+    const simBatt = document.getElementById('simBatt');
+    const simStall = document.getElementById('simStall');
+    const tofBadge = document.getElementById('tofBadge');
+    let lastSimSent = 0;
+
+    function pushSimSensors() {
+      const tof = Number(simTof.value);
+      const pitch = Number(simPitch.value);
+      const vel = Number(simVel.value);
+      const batt = Number(simBatt.value);
+      const stall = simStall.checked;
+      document.getElementById('valTof').textContent = tof;
+      document.getElementById('valPitch').textContent = pitch.toFixed(1);
+      document.getElementById('valVel').textContent = vel.toFixed(2);
+      document.getElementById('valBatt').textContent = batt.toFixed(1);
+      if (tof < 250) { tofBadge.textContent = `OBSTACLE STOP (${tof}mm)`; tofBadge.style.color = '#f85149'; }
+      else if (tof < 450) { tofBadge.textContent = `CLOSE (${tof}mm)`; tofBadge.style.color = '#d29922'; }
+      else { tofBadge.textContent = `CLEAR (${tof}mm)`; tofBadge.style.color = '#34d399'; }
+      const now = Date.now();
+      if (ws.readyState === WebSocket.OPEN && (now - lastSimSent > 80 || tof < 250)) {
+        lastSimSent = now;
+        ws.send(JSON.stringify({ type: 'sim_sensors', tof_mm: tof, pitch_deg: pitch, vel_mps: vel, batt_v: batt, stall }));
+      }
+    }
+    [simTof, simPitch, simVel, simBatt, simStall].forEach(el => el.addEventListener('input', pushSimSensors));
+    simStall.addEventListener('change', pushSimSensors);
+
+    // Hands-free Microphone -> 16 kHz PCM16 -> /api/audio -> Xiaozhi STT + LLM + 24 kHz Opus TTS
+    const vadMeter = document.getElementById('vadMeter');
+    let micStream = null, audioCtx = null, procNode = null;
+    let vadActive = false, vadBusy = false, vadSingleShot = false;
+    let speaking = false, speechFrames = 0, silenceFrames = 0, speechStartedAt = 0;
+    let preRoll = [], uttChunks = [];
+
+    function downsampleTo16k(floatBuf, inRate) {
+      if (inRate === 16000) return floatBuf;
+      const ratio = inRate / 16000;
+      const outLen = Math.round(floatBuf.length / ratio);
+      const out = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        out[i] = floatBuf[Math.min(floatBuf.length - 1, Math.round(i * ratio))];
+      }
+      return out;
+    }
+
+    function floatToPcm16Bytes(chunks) {
+      let total = 0;
+      for (const c of chunks) total += c.length;
+      const pcm = new Int16Array(total);
+      let off = 0;
+      for (const c of chunks) {
+        for (let i = 0; i < c.length; i++) {
+          const s = Math.max(-1, Math.min(1, c[i]));
+          pcm[off++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+      }
+      return new Uint8Array(pcm.buffer);
+    }
+
+    function bytesToBase64(bytes) {
+      let bin = '';
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + step));
+      }
+      return btoa(bin);
+    }
+
+    async function sendUtteranceToXiaozhi(chunks) {
+      vadBusy = true;
+      const pcmBytes = floatToPcm16Bytes(chunks);
+      const sec = (pcmBytes.length / 32000).toFixed(2);
+      log(`MIC -> sending ${sec}s audio (${pcmBytes.length}B PCM16) to Xiaozhi...`);
+      setEye('thinking', 'XIAOZHI STT');
+      const t0 = startLiveTimer('XIAOZHI STT');
+      try {
+        const r = await fetch('/api/audio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pcmBase64: bytesToBase64(pcmBytes) })
+        });
+        const j = await r.json();
+        stopLiveTimer();
+        const dt = ((performance.now() - t0) / 1000).toFixed(2);
+        log(`XIAOZHI <- ${dt}s (WS ${j.elapsedMs ? (j.elapsedMs / 1000).toFixed(2) + 's' : '?'}) | heard: "${j.sttText || ''}"`);
+        if (isVisionRequest(j.sttText)) {
+          log('Vision requested -> triggering live VLM...');
+          await lookAndDescribe(j.sttText);
+          return;
+        }
+        replyBox.textContent = j.reply || `(heard: "${j.sttText || ''}")`;
+        providerBadge.textContent = `Provider: ${j.provider} (total ${dt}s)`;
+        setEye(j.emotion === 'happy' || j.actions?.length ? 'happy' : 'idle', `SPEAKING (${dt}s)`);
+        if (j.oggBase64) {
+          log(`Playing native Xiaozhi Ogg Opus (${Math.round(j.oggBase64.length * 0.75 / 1024)} KB)`);
+          await new Promise((resolve) => {
+            audioPlayer.onended = resolve;
+            audioPlayer.onerror = resolve;
+            playOggBase64(j.oggBase64);
+            setTimeout(resolve, 25000);
+          });
+        } else {
+          log('Xiaozhi returned no audio frames for this clip.');
+        }
+      } catch (e) {
+        stopLiveTimer();
+        log('Audio upload error: ' + e.message);
+      } finally {
+        stopLiveTimer();
+        vadBusy = false;
+        if (vadSingleShot) {
+          stopVadMic();
+        } else if (vadActive) {
+          setEye('listening', 'HANDS-FREE (XIAOZHI VAD)');
+        }
+      }
+    }
+
+    async function startVadMic(singleShot) {
+      stopVadMic();
+      vadSingleShot = singleShot;
+      vadActive = true;
+      speaking = false; speechFrames = 0; silenceFrames = 0; preRoll = []; uttChunks = [];
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = audioCtx.createMediaStreamSource(micStream);
+        procNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        const THRESH = 0.024;
+        const SILENCE_CHUNKS = Math.max(5, Math.round(1.05 * audioCtx.sampleRate / 4096));
+
+        procNode.onaudioprocess = (ev) => {
+          if (!vadActive || isPlayingStream || waitingForReply) { vadMeter.style.width = '0%'; return; }
+          const input = ev.inputBuffer.getChannelData(0);
+          let sum = 0;
+          for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+          const rms = Math.sqrt(sum / input.length);
+          vadMeter.style.width = Math.min(100, Math.round(rms * 650)) + '%';
+
+          const ds = new Float32Array(downsampleTo16k(input, audioCtx.sampleRate));
+          if (!speaking) {
+            preRoll.push(ds);
+            if (preRoll.length > 3) preRoll.shift();
+            if (rms > THRESH) {
+              speechFrames++;
+              if (speechFrames >= 3) {
+                ensurePlayCtx();
+                speaking = true;
+                silenceFrames = 0;
+                speechStartedAt = performance.now();
+                ws.send(JSON.stringify({ type: 'listen', state: 'start' }));
+                for (const p of preRoll) ws.send(floatToPcm16Bytes([p]));
+                preRoll = [];
+                setEye('listening', 'STREAMING LIVE...');
+                log('MIC -> live streaming to Xiaozhi WS...');
+              }
+            } else {
+              speechFrames = 0;
+            }
+          } else {
+            // Stream every chunk LIVE to Xiaozhi while you speak!
+            ws.send(floatToPcm16Bytes([ds]));
+            if (rms > THRESH) {
+              silenceFrames = 0;
+            } else {
+              silenceFrames++;
+              if (silenceFrames >= SILENCE_CHUNKS) {
+                speaking = false; speechFrames = 0; silenceFrames = 0;
+                setWaiting(true);
+                ws.send(JSON.stringify({ type: 'listen', state: 'stop' }));
+                const dur = ((performance.now() - speechStartedAt) / 1000).toFixed(1);
+                log(`MIC -> end of speech (${dur}s) — waiting for Xiaozhi...`);
+                setEye('thinking', 'XIAOZHI');
+                startLiveTimer('XIAOZHI');
+              }
+            }
+          }
+        };
+        src.connect(procNode);
+        const muteGain = audioCtx.createGain();
+        muteGain.gain.value = 0;
+        procNode.connect(muteGain);
+        muteGain.connect(audioCtx.destination);
+        setEye('listening', singleShot ? 'SPEAK NOW (XIAOZHI)...' : 'HANDS-FREE (XIAOZHI VAD)');
+        log(singleShot ? 'Mic open — speak once, pause to send to Xiaozhi.' : 'Hands-free Xiaozhi VAD active — just talk naturally!');
+      } catch (e) {
+        vadActive = false;
+        log('Mic error: ' + e.message);
+      }
+    }
+
+    function stopVadMic() {
+      vadActive = false;
+      vadMeter.style.width = '0%';
+      if (procNode) { try { procNode.disconnect(); } catch {} procNode = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      document.getElementById('btnWake').textContent = '🎙️ Hands-Free Xiaozhi (VAD)';
+      setEye('idle', 'IDLE (BLINKING)');
+    }
+
+    document.getElementById('btnSpeak').onclick = () => startVadMic(true);
+    document.getElementById('btnWake').onclick = (e) => {
+      if (!vadActive || vadSingleShot) {
+        e.target.textContent = '🛑 Stop Hands-Free VAD';
+        startVadMic(false);
+      } else {
+        stopVadMic();
+      }
+    };
+  </script>
+</body>
+</html>

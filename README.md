@@ -1,0 +1,58 @@
+# LEO
+
+LEO is a two-wheeled robot with legs. He balances, talks, shows feelings with his eyes, and is being taught to follow people. A final year project by Adedeji Techs.
+
+![LEO's faces](docs/leo_faces.png)
+
+**Status, December 2026:** 3D design, simulation and a first version of all the code are done. **No code has been compiled or run on real hardware yet.**
+
+## Continue on a new laptop
+
+```
+git clone https://github.com/dejiguru/wheel-legged-lab-assistant-sim.git
+```
+
+1. Read [START_HERE.md](START_HERE.md), then [docs/PROGRESS.md](docs/PROGRESS.md) (what is done, what is checked, what is next).
+2. Using an AI assistant? Open this folder in it and tell it to read [AGENTS.md](AGENTS.md) first.
+3. Install only what you need:
+
+| For | Install |
+|---|---|
+| The demos and tests | Node.js |
+| 3D parts | OpenSCAD, and your slicer |
+| Main ESP32 code | Arduino IDE, ESP32 core 3.x, library "VL53L0X" by Pololu |
+| P4 head code | ESP-IDF 6.0.1 or newer (large download); see [firmware/head_leo/README.md](firmware/head_leo/README.md) |
+| Training the networks | Python 3.12 |
+
+Check that everything arrived:
+
+```
+node tools/firmware_test/run.js
+node tools/firmware_test/check_words.js
+```
+
+## What to print
+
+| Part | File | How many |
+|---|---|---|
+| Torso | `stl_v6/torso_v6_floor_sensor.stl` | 1 |
+| Torso lid | `stl/torso_lid.stl` | 1 |
+| Head front | `stl_v6/head_front_v2_touch_sensor.stl` | 1 |
+| Head back cover | `stl_v6/head_back_cover_v2.stl` | 1 |
+| Screen bar | `stl_v6/head_screen_bar_PRINT_2.stl` | 2 |
+| Get-up skid | `stl_v6/get_up_skid_PRINT_2.stl` | 2 |
+| Knee spacers | `stl_v6/knee_spacers_ALL_4.stl` | 1 (all four are in the file) |
+| Thighs | `stl/thigh_link_left.stl`, `stl/thigh_link_right.stl` | 1 each |
+| Shins | `stl/shin_motor_mount_left.stl`, `stl/shin_motor_mount_right.stl` | 1 each |
+| Tie rod | `stl/tie_rod.stl` | 2 |
+| Rear tray | `stl/rear_tray.stl` | 1 |
+| Clip test | `stl_v6/clip_test.stl` | 1, print this first |
+
+The other files in `stl/` and everything in `cad/` belong to the older v4 body.
+
+## Not in this repo
+
+- The video, voice model, old backups and training recordings (large; `tools/stance_net/2_make_drives.js` makes the recordings again)
+- `ai_bridge/virtual_device.json` and other files with private device numbers. Never add them: this repo is public.
+
+`controllers/`, `worlds/` and `webots.yaml` are the older Webots simulation.

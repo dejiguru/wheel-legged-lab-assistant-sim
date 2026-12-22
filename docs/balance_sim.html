@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wheel-Legged Balance Sim</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-2 space-y-2 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 pb-2 border-b border-[var(--card-border)] text-xs">
+      <label class="text-[var(--muted-foreground)] flex items-center gap-1">
+        Crouch <input id="crouch" type="range" min="36" max="70" value="36" class="w-16 accent-[var(--primary)]" />
+        <span id="crouchVal" class="font-mono tabular-nums text-[var(--foreground)]">36°</span>
+      </label>
+      <label class="text-[var(--muted-foreground)] flex items-center gap-1">
+        Cargo <input id="cargo" type="range" min="0" max="2000" step="100" value="400" class="w-20 accent-[var(--primary)]" />
+        <span id="cargoVal" class="font-mono tabular-nums text-[var(--foreground)]">400g</span>
+      </label>
+      <div class="flex flex-wrap items-center gap-1">
+        <button id="pushLight" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] hover:opacity-80">Push →</button>
+        <button id="pushHard" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--error)] hover:opacity-80">Hard Push!</button>
+        <button id="autoCrouch" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Crouch</button>
+        <button id="swayBtn" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] hover:opacity-80">Sway</button>
+        <button id="resetBtn" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] hover:opacity-80">Reset</button>
+      </div>
+    </div>
+
+    <div class="relative w-full">
+      <canvas id="simCanvas" height="270" class="w-full block rounded border border-[var(--card-border)] cursor-grab active:cursor-grabbing"></canvas>
+      <span id="statusBadge" class="absolute top-2 left-2 px-2 py-0.5 rounded text-xs font-mono font-semibold bg-[var(--card)] border border-[var(--card-border)]">STABLE</span>
+      <span class="absolute top-2 right-2 text-xs text-[var(--muted-foreground)] pointer-events-none select-none">Drag to orbit 3D</span>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+      <div>Pitch: <strong id="telPitch" class="text-[var(--foreground)]">0.0°</strong></div>
+      <div>Servo: <strong id="telServo" class="text-[var(--foreground)]">0.0 kg·cm</strong></div>
+      <div>PLA Stress: <strong id="telStress" class="text-[var(--foreground)]">0.0 MPa</strong></div>
+      <div>Wheel Load: <strong id="telSat" class="text-[var(--foreground)]">0%</strong></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const crouchEl = document.getElementById('crouch');
+    const cargoEl = document.getElementById('cargo');
+    const crouchVal = document.getElementById('crouchVal');
+    const cargoVal = document.getElementById('cargoVal');
+    const statusBadge = document.getElementById('statusBadge');
+    const telPitch = document.getElementById('telPitch');
+    const telServo = document.getElementById('telServo');
+    const telStress = document.getElementById('telStress');
+    const telSat = document.getElementById('telSat');
+
+    let autoCrouch = false, swayMode = false;
+    document.getElementById('autoCrouch').onclick = () => {
+      autoCrouch = !autoCrouch;
+      document.getElementById('autoCrouch').textContent = autoCrouch ? 'Stop' : 'Crouch';
+    };
+    document.getElementById('swayBtn').onclick = () => {
+      swayMode = !swayMode;
+      document.getElementById('swayBtn').classList.toggle('bg-[var(--primary)]', swayMode);
+      document.getElementById('swayBtn').classList.toggle('text-[var(--primary-foreground)]', swayMode);
+    };
+
+    let camYaw = -0.68, camPitch = 0.28, dragging = false, lastMX = 0, lastMY = 0;
+    canvas.addEventListener('pointerdown', e => { dragging = true; lastMX = e.clientX; lastMY = e.clientY; });
+    window.addEventListener('pointerup', () => dragging = false);
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      camYaw += (e.clientX - lastMX) * 0.01;
+      camPitch = Math.max(0.05, Math.min(1.15, camPitch + (e.clientY - lastMY) * 0.008));
+      lastMX = e.clientX; lastMY = e.clientY;
+    });
+
+    let x = 0, xDot = 0, theta = 0.02, thetaDot = 0, wheelAngle = 0, tSim = 0, crashed = false;
+    function resetSim() {
+      x = 0; xDot = 0; theta = 0.02; thetaDot = 0; wheelAngle = 0; crashed = false;
+    }
+    document.getElementById('resetBtn').onclick = resetSim;
+    document.getElementById('pushLight').onclick = () => { if (!crashed) thetaDot += 1.3; };
+    document.getElementById('pushHard').onclick = () => { if (!crashed) thetaDot += 4.8; };
+
+    function getColors() {
+      const s = getComputedStyle(document.documentElement);
+      return {
+        fg: s.getPropertyValue('--foreground').trim() || '#e5e7eb',
+        muted: s.getPropertyValue('--muted-foreground').trim() || '#9ca3af',
+        border: s.getPropertyValue('--card-border').trim() || '#374151',
+        primary: s.getPropertyValue('--primary').trim() || '#3b82f6',
+        warn: s.getPropertyValue('--warning').trim() || '#f59e0b',
+        success: s.getPropertyValue('--success').trim() || '#10b981',
+        error: s.getPropertyValue('--error').trim() || '#ef4444'
+      };
+    }
+
+    function resize() {
+      const w = canvas.clientWidth || 600;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = w * dpr;
+      canvas.height = 270 * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function rotY(p, a) { const c = Math.cos(a), s = Math.sin(a); return [c*p[0]+s*p[2], p[1], -s*p[0]+c*p[2]]; }
+    function rotX(p, a) { const c = Math.cos(a), s = Math.sin(a); return [p[0], c*p[1]-s*p[2], s*p[1]+c*p[2]]; }
+    function add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+
+    function project(p, W, H) {
+      const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+      const x1 = cy * p[0] - sy * p[1];
+      const y1 = sy * p[0] + cy * p[1];
+      const z1 = p[2] - 0.18;
+      const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+      const depth = 1.35 + x1;
+      return [W/2 + (y1/depth)*550, H*0.57 - ((z1*cp - x1*sp)/depth)*550, depth];
+    }
+
+    const faces = [];
+    function pushBox(center, size, pitchA, rollA, color, stroke) {
+      const [hx, hy, hz] = [size[0]/2, size[1]/2, size[2]/2];
+      const raw = [
+        [-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+        [-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]
+      ].map(v => add(center, rotY(rotX(v, rollA), pitchA)));
+      for (const f of [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]]) {
+        faces.push({ pts: f.map(i => raw[i]), color, stroke });
+      }
+    }
+
+    function pushCylinderY(center, r, w, angleY, color) {
+      const seg = 14, hw = w/2, ringL = [], ringR = [];
+      for (let i = 0; i < seg; i++) {
+        const a = (i/seg)*Math.PI*2 + angleY;
+        const px = Math.cos(a)*r, pz = Math.sin(a)*r;
+        ringL.push(add(center, [px,-hw,pz]));
+        ringR.push(add(center, [px,hw,pz]));
+      }
+      faces.push({ pts: ringL, color, stroke: '#111' });
+      faces.push({ pts: ringR, color, stroke: '#111' });
+      for (let i = 0; i < seg; i++) {
+        const n = (i+1)%seg;
+        faces.push({ pts: [ringL[i], ringL[n], ringR[n], ringR[i]], color, stroke: '#111' });
+      }
+    }
+
+    function stepPhysics(dt) {
+      const c = getColors();
+      if (autoCrouch && !crashed) {
+        crouchEl.value = (36 + 32 * (0.5 - 0.5 * Math.cos(tSim * 1.5))).toFixed(0);
+      }
+      const crouchDeg = Number(crouchEl.value);
+      const cargoG = Number(cargoEl.value);
+      crouchVal.textContent = crouchDeg + '°';
+      cargoVal.textContent = cargoG + 'g';
+
+      const rad = crouchDeg * Math.PI / 180;
+      const hipH = (0.115 + 0.105) * Math.cos(rad);
+      const mUpper = 1.44 + cargoG / 1000; // upper body + cargo mass (kg)
+      const mTotal = mUpper + 0.56;
+
+      // Real servo torque calculation (kg*cm per hip servo)
+      const leverCm = 10.5 * Math.sin(rad);
+      const servoKgCm = (mUpper / 2) * leverCm * (1 + Math.min(0.8, Math.abs(thetaDot) * 0.25));
+
+      // If hip servos stall (> 25 kg*cm clone limit), legs buckle/collapse under load!
+      if (!crashed && servoKgCm > 25.0 && crouchDeg < 70) {
+        crouchEl.value = Math.min(70, crouchDeg + 40 * dt).toFixed(0);
+      }
+
+      // Real PLA bending stress on 26mm x 10mm thigh beam: sigma = M*c / I
+      const M_nm = (mUpper / 2) * 9.81 * (leverCm / 100);
+      const I = (0.010 * Math.pow(0.026, 3)) / 12;
+      const stressMPa = (M_nm * 0.013 / I) / 1e6;
+
+      // CG shift (mm) at rear tray (-59mm)
+      const cgOffsetMm = 6.1 - (cargoG / 400) * 12.8;
+      const cgAngleOffset = Math.atan2(cgOffsetMm / 1000, hipH + 0.10);
+
+      let satPct = 0;
+      if (!crashed) {
+        const L = hipH + 0.09;
+        // PD controller tries to hold theta = 0 (vertical) without knowing heavy cargo CG!
+        const u = 18.0 * theta + 3.6 * thetaDot + 2.2 * xDot + 0.8 * x;
+
+        // Real JGA25-370 280 RPM back-EMF speed-torque curve (vMax = 1.17 m/s)
+        const vMax = 1.17;
+        const stallTorque = 1.30; // 2x 0.65 Nm
+        const availTorque = Math.max(0.05, stallTorque * (1 - Math.abs(xDot) / vMax));
+        const torque = Math.max(-availTorque, Math.min(availTorque, u));
+        satPct = Math.min(100, Math.round((Math.abs(torque) / availTorque) * 100));
+
+        const accelX = (torque / 0.040) / (mTotal + 0.15) - 0.8 * xDot;
+        // Gravity pulls around true shifted CG (theta + cgAngleOffset)
+        const thetaDDot = (9.81 / L) * Math.sin(theta + cgAngleOffset) - (accelX / L) * Math.cos(theta) - 0.45 * thetaDot;
+
+        xDot += accelX * dt;
+        x += xDot * dt;
+        thetaDot += thetaDDot * dt;
+        theta += thetaDot * dt;
+        wheelAngle += (xDot * dt) / 0.040;
+
+        if (Math.abs(theta) > 0.70 || Math.abs(x) > 0.72) {
+          crashed = true;
+          theta = Math.sign(theta || 1) * 1.15;
+          thetaDot = 0; xDot = 0;
+        }
+      }
+
+      // Telemetry + structural warnings
+      telPitch.textContent = (theta * 180 / Math.PI).toFixed(1) + '°';
+      telServo.textContent = servoKgCm.toFixed(1) + ' kg·cm';
+      telStress.textContent = stressMPa.toFixed(1) + ' MPa';
+      telSat.textContent = satPct + '%';
+
+      telServo.style.color = servoKgCm > 24 ? c.error : (servoKgCm > 18 ? c.warn : c.fg);
+      telStress.style.color = stressMPa > 20 ? c.error : (stressMPa > 12 ? c.warn : c.fg);
+
+      if (crashed) {
+        statusBadge.textContent = 'CRASHED (HIT RESET)';
+        statusBadge.style.color = c.error;
+      } else if (servoKgCm > 24) {
+        statusBadge.textContent = 'SERVO OVERLOAD!';
+        statusBadge.style.color = c.error;
+      } else if (satPct >= 95 || Math.abs(theta) > 0.25) {
+        statusBadge.textContent = 'HIGH STRAIN / RECOVERING';
+        statusBadge.style.color = c.warn;
+      } else {
+        statusBadge.textContent = 'STABLE';
+        statusBadge.style.color = c.success;
+      }
+    }
+
+    function draw() {
+      const c = getColors();
+      const W = canvas.clientWidth || 600, H = 270;
+      ctx.clearRect(0, 0, W, H);
+      faces.length = 0;
+
+      ctx.strokeStyle = c.border;
+      ctx.lineWidth = 1;
+      for (let g = -0.6; g <= 0.61; g += 0.15) {
+        const a = project([g, -0.45, 0], W, H), b = project([g, 0.45, 0], W, H);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        const c1 = project([-0.6, g*0.75, 0], W, H), d1 = project([0.6, g*0.75, 0], W, H);
+        ctx.beginPath(); ctx.moveTo(c1[0], c1[1]); ctx.lineTo(d1[0], d1[1]); ctx.stroke();
+      }
+
+      const crouchDeg = Number(crouchEl.value);
+      const rad = crouchDeg * Math.PI / 180;
+      const roll = (swayMode && !crashed) ? 0.16 * Math.sin(tSim * 3.0) : 0;
+      const cargoG = Number(cargoEl.value);
+      const axleZ = 0.040;
+      const tf = (p) => add([x, 0, axleZ], rotY(rotX(p, roll), theta));
+
+      for (const side of [-1, 1]) {
+        pushCylinderY([x, side * 0.113, axleZ], 0.040, 0.028, wheelAngle, '#181A1D');
+        pushCylinderY([x, side * 0.113, axleZ], 0.022, 0.030, wheelAngle, c.primary);
+      }
+
+      const kx = -0.115 * Math.sin(rad), kz = 0.115 * Math.cos(rad);
+      const hx = kx + 0.105 * Math.sin(rad), hz = kz + 0.105 * Math.cos(rad);
+      for (const side of [-1, 1]) {
+        const yS = side * 0.088;
+        pushBox(tf([kx/2, yS, kz/2]), [0.022, 0.012, 0.115], theta - rad, roll, '#38424D', '#1f242b');
+        pushBox(tf([(kx+hx)/2, side*0.078, (kz+hz)/2]), [0.022, 0.012, 0.105], theta + rad, roll, '#94a3b8', '#475569');
+        pushCylinderY(tf([0, side*0.068, 0]), 0.0125, 0.045, 0, '#9ca3af');
+      }
+
+      pushBox(tf([hx, 0, hz + 0.036]), [0.112, 0.130, 0.128], theta, roll, '#38424D', '#1f242b');
+      pushBox(tf([hx + 0.058, 0, hz + 0.004]), [0.014, 0.034, 0.016], theta, roll, c.primary, '#111');
+      pushBox(tf([hx - 0.059, 0, hz + 0.118]), [0.105, 0.140, 0.020], theta, roll, '#262D35', '#111');
+
+      if (cargoG > 0) {
+        const ch = 0.012 + 0.040 * Math.min(1.5, cargoG / 400);
+        pushBox(tf([hx - 0.059, 0, hz + 0.128 + ch/2]), [0.062, 0.078, ch], theta, roll, cargoG > 800 ? c.error : c.warn, '#111');
+      }
+
+      pushBox(tf([hx + 0.028, 0, hz + 0.178]), [0.088, 0.132, 0.126], theta - 0.17, roll, '#4A5664', '#1f242b');
+      pushBox(tf([hx + 0.070, 0, hz + 0.174]), [0.010, 0.112, 0.098], theta - 0.17, roll, '#14171A', '#000');
+      for (const ey of [-0.016, 0.016]) {
+        pushBox(tf([hx + 0.076, ey, hz + 0.174]), [0.004, 0.014, 0.024], theta - 0.17, roll, crashed ? c.error : c.success, '#000');
+      }
+
+      const projected = faces.map(f => {
+        const p2 = f.pts.map(pt => project(pt, W, H));
+        return { p2, avgD: p2.reduce((a, v) => a + v[2], 0) / p2.length, color: f.color, stroke: f.stroke };
+      }).sort((a, b) => b.avgD - a.avgD);
+
+      for (const f of projected) {
+        ctx.fillStyle = f.color; ctx.strokeStyle = f.stroke; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(f.p2[0][0], f.p2[0][1]);
+        for (let i = 1; i < f.p2.length; i++) ctx.lineTo(f.p2[i][0], f.p2[i][1]);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+
+    let prev = performance.now();
+    function loop(now) {
+      // Guard against a non-monotonic first frame or clock jump (was crashing
+      // instantly on load with the default 400 g cargo).
+      const dt = Math.max(0, Math.min(0.025, (now - prev) / 1000));
+      prev = now;
+      tSim += dt;
+      for (let i = 0; i < 4; i++) stepPhysics(dt / 4);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    window.addEventListener('themechange', draw);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
