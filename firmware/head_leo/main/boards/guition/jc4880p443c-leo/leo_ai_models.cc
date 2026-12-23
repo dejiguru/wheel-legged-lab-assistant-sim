@@ -12,8 +12,7 @@
 // Compiled only: how well they see, and how long they take, is not tried on the board yet.
 #include "leo_ai.h"
 
-#include <dl_image_jpeg.hpp>
-#include <esp_heap_caps.h>
+#include <dl_image_define.hpp>
 #include <esp_log.h>
 #include <esp_spiffs.h>
 #include <hand_detect.hpp>
@@ -41,18 +40,17 @@ std::atomic<int> s_saved_faces{0};
 HandDetect* s_hand = nullptr;
 HandGestureRecognizer* s_sign = nullptr;
 
-// The camera's JPEG as an RGB picture. Frees itself.
+// The camera's raw picture as the models want it. Nothing is copied or unpacked.
 struct Picture {
     dl::image::img_t img{};
-    explicit Picture(const Jpeg& jpeg) {
-        const dl::image::jpeg_img_t in = {.data = (void*)jpeg.data.data(), .data_len = jpeg.data.size()};
-        img = dl::image::sw_decode_jpeg(in, dl::image::DL_IMAGE_PIX_TYPE_RGB888);
+    explicit Picture(const Jpeg& p) {
+        img.data = p.raw.get();
+        img.width = p.width;
+        img.height = p.height;
+        img.pix_type = dl::image::DL_IMAGE_PIX_TYPE_RGB565LE;
     }
-    ~Picture() { heap_caps_free(img.data); }
-    Picture(const Picture&) = delete;
     explicit operator bool() const { return img.data != nullptr; }
 };
-
 // The biggest box = the nearest one.
 AiSeen Biggest(const std::list<dl::detect::result_t>& found, int width, int height) {
     AiSeen seen;

@@ -1,7 +1,7 @@
 // LEO's face and screens. His eyes are the normal screen; Xiaozhi's chat screen stays
 // working underneath. The functions other files call (ScreenShow, FaceSet, FaceLook,
 // FaceNote) are declared in leo_head.h and written in leo_face.cc.
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 #pragma once
 
 #include "display/lcd_display.h"

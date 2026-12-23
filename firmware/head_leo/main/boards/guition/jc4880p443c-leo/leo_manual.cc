@@ -1,7 +1,7 @@
 // The joystick page: port 80 serves the page and the control socket /ws, port 81 the pictures /pic.
 // Two servers, because each has its own task: a slow picture can never hold up a STOP.
 // tools/manual_demo/server.js does the same on a PC; change both together.
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 #include "sdkconfig.h"
 
 #include <unistd.h>
@@ -203,7 +203,7 @@ esp_err_t OnPicture(httpd_req_t* req) {
     std::shared_ptr<const Jpeg> picture;
     for (int i = 0; i < 40; i++) {                           // wait up to 0.4 s for a new one
         picture = CameraLatest();
-        if (picture && picture->us != sent) break;
+        if (picture && !picture->data.empty() && picture->us != sent) break;
         picture.reset();
         vTaskDelay(pdMS_TO_TICKS(10));
     }

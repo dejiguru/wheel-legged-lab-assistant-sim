@@ -6,7 +6,7 @@
 // rounded boxes, lines, circles and triangles. No pictures, no canvas.
 // The demo page tools/face_demo/index.html draws the same thing from the same table
 // (check with: node tools/face_demo/check.js).
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 #include "leo_face.h"
 
 #include <algorithm>

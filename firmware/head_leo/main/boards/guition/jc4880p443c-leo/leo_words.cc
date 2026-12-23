@@ -1,6 +1,6 @@
 // What LEO understands WITHOUT the internet: spoken words and hand signs. Add a line = add a command.
 // After a change run: node tools/firmware_test/check_words.js
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 //
 // The actions (carried out by Do() in leo_brain.cc; the owner check and the lasers count here too):
 //   stop | follow | come | look | forward METRES | back METRES | turn DEGREES (+ = left)

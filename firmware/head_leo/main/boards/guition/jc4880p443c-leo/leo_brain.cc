@@ -375,7 +375,7 @@ void BrainTask(void*) {
         }
         if (want != camera_wanted) {     // CameraWant counts users, so call it only on a change
             camera_wanted = want;
-            CameraWant(want);
+            CameraWant(want, false);
         }
         vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -631,7 +631,9 @@ EyesJob BrainEyesJob() {
     const BodyState b = LinkState();
     std::lock_guard<std::mutex> guard(lock);
     if (mode == Mode::Manual || b.state == 2 || b.state == 3) return EyesJob::Nothing;
-    return goal == Goal::None ? EyesJob::Meet : EyesJob::Track;      // an open palm must stop any job
+    if (goal == Goal::None) return EyesJob::Meet;
+    const bool person = goal == Goal::Follow || goal == Goal::Come || goal == Goal::Look;
+    return person ? EyesJob::Track : EyesJob::Busy;                  // an open palm must stop any job
 }
 
 // A word heard without the internet, or a hand sign. From any task.

@@ -1,5 +1,5 @@
 // Runs the AI models one at a time. What LEO is doing decides which ones may run.
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 #include "leo_ai.h"
 
 #include <esp_log.h>
@@ -13,16 +13,27 @@
 
 namespace {
 
-// every_ms: how often it runs while he meets people / while he follows (0 = not then)
-struct SlotInfo { const char* name; int meet_ms, track_ms; };
+// How often it runs in ms while he meets people / follows / does another move (0 = not then)
+struct SlotInfo { const char* name; int meet_ms, track_ms, busy_ms; };
 const SlotInfo kSlot[kAiSlots] = {
-    {"person", 0, 100},
-    {"face", 330, 0},
-    {"owner", 3000, 0},
-    {"hand signs", 700, 700},
-    {"motion", 0, 0},             // for sleeping, later
-    {"objects", 0, 0},            // only when asked, later
+    {"person", 0, 100, 0},
+    {"face", 330, 0, 0},
+    {"owner", 3000, 0, 0},        // only when a face was just seen
+    {"hand signs", 700, 700, 500},
+    {"motion", 0, 0, 0},          // for sleeping, later
+    {"objects", 0, 0, 0},         // only when asked, later
 };
+constexpr int kAloneMs = 20000;   // standing and nobody seen for this long: look 3 times less often
+constexpr int kFaceFreshMs = 2000;
+
+int Every(int slot, EyesJob job, bool alone) {
+    switch (job) {
+        case EyesJob::Meet: return kSlot[slot].meet_ms * (alone ? 3 : 1);
+        case EyesJob::Track: return kSlot[slot].track_ms;
+        case EyesJob::Busy: return kSlot[slot].busy_ms;
+        default: return 0;
+    }
+}
 
 std::mutex s_lock;                               // guards everything here; never held while a model or the brain runs
 AiModel s_model[kAiSlots];
@@ -46,35 +57,45 @@ void Use(AiSlot slot, const AiSeen& seen) {
 
 void AiTask(void*) {
     int64_t next[kAiSlots] = {};
+    int64_t face_ms = -kFaceFreshMs, someone_ms = 0;     // when a face / anybody was last seen
     bool camera = false;
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(20));
         const EyesJob job = BrainEyesJob();
         const int64_t now = esp_timer_get_time() / 1000;
+        if (job != EyesJob::Meet) someone_ms = now;      // after a move he looks around at full speed
+        const bool alone = now - someone_ms > kAloneMs;
         int pick = -1;                           // the installed model that has waited longest
         bool any = false;
         AiModel model;
         {
             std::lock_guard<std::mutex> hold(s_lock);
             for (int i = 0; i < kAiSlots; i++) {
-                const int every = job == EyesJob::Meet ? kSlot[i].meet_ms : job == EyesJob::Track ? kSlot[i].track_ms : 0;
+                const int every = Every(i, job, alone);
                 if (!s_model[i] || every == 0) continue;
                 any = true;
+                if (i == static_cast<int>(AiSlot::Owner) && s_model[static_cast<int>(AiSlot::Face)] &&
+                    now - face_ms > kFaceFreshMs) continue;
                 if (now >= next[i] && (pick < 0 || next[i] < next[pick])) pick = i;
             }
             if (pick >= 0) {
                 model = s_model[pick];
-                next[pick] = now + (job == EyesJob::Meet ? kSlot[pick].meet_ms : kSlot[pick].track_ms);
+                next[pick] = now + Every(pick, job, alone);
             }
         }
         if (any != camera) {                     // the camera rests when no model needs it
             camera = any;
-            CameraWant(any);
+            CameraWant(any, false);
         }
         if (!model) continue;
         const auto picture = CameraLatest();
         if (!picture || esp_timer_get_time() - picture->us > 500000) continue;
-        Use(static_cast<AiSlot>(pick), model(*picture));
+        const AiSeen seen = model(*picture);
+        if (seen.found) {
+            someone_ms = now;
+            if (pick == static_cast<int>(AiSlot::Face)) face_ms = now;
+        }
+        Use(static_cast<AiSlot>(pick), seen);
     }
 }
 

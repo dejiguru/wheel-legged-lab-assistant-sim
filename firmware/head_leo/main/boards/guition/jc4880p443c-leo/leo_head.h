@@ -40,10 +40,12 @@ void FaceLook(float x, float y);                                 // where the ey
 void FaceNote(const std::string& text, int seconds = 4);         // one short line under the eyes
 
 // --- camera (leo_camera.cc): one owner of the sensor; voice, tracking and the joystick page all take frames from it ---
-struct Jpeg { std::vector<uint8_t> data; int width = 0, height = 0; int64_t us = 0; };
+// raw: the same picture as RGB565, always there (the AI models read it directly).
+// data: the JPEG, empty while nobody asked for JPEGs.
+struct Jpeg { std::vector<uint8_t> data; int width = 0, height = 0; int64_t us = 0; std::shared_ptr<uint8_t> raw; };
 bool CameraStart(void* i2c_bus);                                 // i2c_master_bus_handle_t
 std::shared_ptr<const Jpeg> CameraLatest();                      // newest picture, may be null
-void CameraWant(bool on);                                        // counts users; the sensor and encoder rest when nobody wants it
+void CameraWant(bool on, bool jpeg = true);                      // counts users; call off with the same jpeg as on. The sensor rests when nobody wants it
 
 // --- joystick page (leo_manual.cc) ---
 void ManualStart();                                              // starts the web server once Wi-Fi is up

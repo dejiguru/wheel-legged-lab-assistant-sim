@@ -2,7 +2,7 @@
 // A slot is empty until a model is put into it in leo_ai_models.cc. Empty slots cost nothing, and LEO
 // says honestly that he cannot do that yet.
 // Hearing, the wake word, the conversation and "what is this?" are Xiaozhi's work and need no slot.
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 #pragma once
 #include <functional>
 #include <string>
@@ -41,7 +41,8 @@ void AiSaw(const std::string& sign);                     // called with every re
 void AiInstallModels();                                  // leo_ai_models.cc: the only file to edit for a new model
 
 // The brain's side (leo_brain.cc)
-enum class EyesJob { Nothing, Meet, Track };             // fallen or driven by hand / look at people / follow
+// fallen or driven by hand / standing, looks at people / follows or looks for a person / any other move
+enum class EyesJob { Nothing, Meet, Track, Busy };
 EyesJob BrainEyesJob();
 void BrainSeesPerson(bool seen, float x, float size);
 void BrainDo(const std::string& action, const std::string& why);      // why: the line shown under his eyes

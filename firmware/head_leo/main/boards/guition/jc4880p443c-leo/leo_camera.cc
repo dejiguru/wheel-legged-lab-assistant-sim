@@ -1,5 +1,5 @@
 // The camera: V4L2 frames (RGB565) -> PPA (shrink and flip) -> hardware JPEG -> newest picture.
-// NOT COMPILED OR TRIED ON THE BOARD YET.
+// Compiles. NOT TRIED ON THE BOARD YET.
 #include "sdkconfig.h"
 
 #include <errno.h>
@@ -44,7 +44,8 @@ std::atomic<bool> s_flip{true};
 std::atomic<bool> s_mirror{false};
 std::atomic<bool> s_swap{false};                // true if the colours look completely wrong (byte order)
 
-std::atomic<int> s_want{0};
+std::atomic<int> s_want{0};                     // everybody
+std::atomic<int> s_want_jpeg{0};                // those who need the JPEG too
 TaskHandle_t s_task = nullptr;
 std::mutex s_lock;
 std::shared_ptr<const Jpeg> s_latest;
@@ -59,7 +60,9 @@ int s_out_w = 0, s_out_h = 0;                   // picture size (multiples of 16
 int s_block_w = 0, s_block_h = 0;               // the part of the sensor picture that is used
 ppa_client_handle_t s_ppa = nullptr;
 jpeg_encoder_handle_t s_jpeg = nullptr;
-uint8_t* s_small = nullptr;
+// The small pictures. The AI models read them in place, so one is only reused when nobody holds it.
+constexpr int kPool = 4;
+std::shared_ptr<uint8_t> s_pool[kPool];
 size_t s_small_size = 0;
 uint8_t* s_out = nullptr;
 size_t s_out_size = 0;
@@ -162,12 +165,14 @@ bool Prepare() {
         engine.timeout_ms = 100;
         if (jpeg_new_encoder_engine(&engine, &s_jpeg) != ESP_OK) return false;
     }
-    // Both buffers come from PSRAM, aligned as the hardware wants.
-    if (s_small == nullptr) {
+    // All buffers come from PSRAM, aligned as the hardware wants.
+    for (auto& small : s_pool) {
+        if (small) continue;
         jpeg_encode_memory_alloc_cfg_t mem = {};
         mem.buffer_direction = JPEG_ENC_ALLOC_INPUT_BUFFER;
-        s_small = static_cast<uint8_t*>(jpeg_alloc_encoder_mem(s_out_w * s_out_h * 2, &mem, &s_small_size));
-        if (s_small == nullptr) return false;
+        auto* p = static_cast<uint8_t*>(jpeg_alloc_encoder_mem(s_out_w * s_out_h * 2, &mem, &s_small_size));
+        if (p == nullptr) return false;
+        small = std::shared_ptr<uint8_t>(p, [](uint8_t*) {});    // kept for good
     }
     jpeg_encode_memory_alloc_cfg_t mem = {};
     mem.buffer_direction = JPEG_ENC_ALLOC_OUTPUT_BUFFER;
@@ -176,7 +181,15 @@ bool Prepare() {
     return s_out != nullptr;
 }
 
-void Publish(const void* frame) {
+void Publish(const void* frame, bool with_jpeg) {
+    std::shared_ptr<uint8_t> small;
+    for (const auto& p : s_pool) {
+        if (p.use_count() == 1) {
+            small = p;
+            break;
+        }
+    }
+    if (!small) return;                          // all in use: skip this picture
     ppa_srm_oper_config_t srm = {};
     srm.in.buffer = frame;
     srm.in.pic_w = s_in_w;
@@ -186,7 +199,7 @@ void Publish(const void* frame) {
     srm.in.block_offset_x = (s_in_w - s_block_w) / 2;
     srm.in.block_offset_y = (s_in_h - s_block_h) / 2;
     srm.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-    srm.out.buffer = s_small;
+    srm.out.buffer = small.get();
     srm.out.buffer_size = s_small_size;
     srm.out.pic_w = s_out_w;
     srm.out.pic_h = s_out_h;
@@ -203,20 +216,23 @@ void Publish(const void* frame) {
         return;
     }
 
-    jpeg_encode_cfg_t cfg = {};
-    cfg.width = s_out_w;
-    cfg.height = s_out_h;
-    cfg.src_type = JPEG_ENCODE_IN_FORMAT_RGB565;
-    cfg.sub_sample = JPEG_DOWN_SAMPLING_YUV420;
-    cfg.image_quality = kQuality;
-    uint32_t size = 0;
-    if (jpeg_encoder_process(s_jpeg, &cfg, s_small, s_out_w * s_out_h * 2, s_out, s_out_size, &size) != ESP_OK ||
-        size == 0) {
-        ESP_LOGW(TAG, "JPEG encoding failed");
-        return;
-    }
     auto picture = std::make_shared<Jpeg>();
-    picture->data.assign(s_out, s_out + size);
+    if (with_jpeg) {
+        jpeg_encode_cfg_t cfg = {};
+        cfg.width = s_out_w;
+        cfg.height = s_out_h;
+        cfg.src_type = JPEG_ENCODE_IN_FORMAT_RGB565;
+        cfg.sub_sample = JPEG_DOWN_SAMPLING_YUV420;
+        cfg.image_quality = kQuality;
+        uint32_t size = 0;
+        if (jpeg_encoder_process(s_jpeg, &cfg, small.get(), s_out_w * s_out_h * 2, s_out, s_out_size, &size) !=
+                ESP_OK || size == 0) {
+            ESP_LOGW(TAG, "JPEG encoding failed");
+            return;
+        }
+        picture->data.assign(s_out, s_out + size);
+    }
+    picture->raw = small;
     picture->width = s_out_w;
     picture->height = s_out_h;
     picture->us = esp_timer_get_time();
@@ -260,7 +276,7 @@ void CameraTask(void*) {
             skip--;
         } else if (buf.index < kBuffers && esp_timer_get_time() - sent_at >= kEveryUs - 5000) {
             sent_at = esp_timer_get_time();
-            Publish(s_map[buf.index]);
+            Publish(s_map[buf.index], s_want_jpeg.load() > 0);
         }
         if (ioctl(s_fd, VIDIOC_QBUF, &buf) != 0) ESP_LOGE(TAG, "VIDIOC_QBUF failed");
         vTaskDelay(1);
@@ -303,15 +319,19 @@ std::shared_ptr<const Jpeg> CameraLatest() {
     return s_latest;
 }
 
-void CameraWant(bool on) {
-    if (on) {
-        s_want.fetch_add(1);
-        if (s_task != nullptr) xTaskNotifyGive(s_task);
-    } else {
-        int n = s_want.load();
-        while (n > 0 && !s_want.compare_exchange_weak(n, n - 1)) {
+void CameraWant(bool on, bool jpeg) {
+    auto count = [on](std::atomic<int>& users) {
+        if (on) {
+            users.fetch_add(1);
+            return;
         }
-    }
+        int n = users.load();
+        while (n > 0 && !users.compare_exchange_weak(n, n - 1)) {
+        }
+    };
+    if (jpeg) count(s_want_jpeg);
+    count(s_want);
+    if (on && s_task != nullptr) xTaskNotifyGive(s_task);
 }
 
 Camera* LeoCameraObject() { return &s_camera; }
@@ -333,7 +353,7 @@ bool LeoCamera::Capture() {
     for (int i = 0; i < 100 && !picture; i++) {              // at most 3 seconds
         vTaskDelay(pdMS_TO_TICKS(30));
         auto latest = CameraLatest();
-        if (latest && latest->us > from) picture = latest;
+        if (latest && latest->us > from && !latest->data.empty()) picture = latest;
     }
     CameraWant(false);
     std::lock_guard<std::mutex> hold(lock_);
