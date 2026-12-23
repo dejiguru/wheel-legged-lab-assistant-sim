@@ -31,7 +31,14 @@
                 "CONFIG_COMPILER_OPTIMIZATION_SIZE=y",
                 "CONFIG_LOG_DEFAULT_LEVEL_WARN=y",
                 "CONFIG_LWIP_IPV6=n",
-                "CONFIG_SPIRAM_SPEED_200M=y"
+                "CONFIG_SPIRAM_SPEED_200M=y",
+                "CONFIG_ESPTOOLPY_FLASHMODE_QIO=y",
+                "CONFIG_ESPTOOLPY_FLASHFREQ_80M=y",
+                "CONFIG_LV_USE_PPA=y",
+                "CONFIG_LV_DRAW_BUF_ALIGN=64",
+                "CONFIG_COCO_DETECT_MODEL_IN_FLASH_RODATA=n",
+                "CONFIG_COCO_DETECT_MODEL_IN_SDCARD=y",
+                "CONFIG_COCO_DETECT_MODEL_SDCARD_DIR=\"models/p4\""
             ]
         }
     ]
