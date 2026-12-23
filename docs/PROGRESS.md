@@ -1,6 +1,6 @@
 # Where we stopped (22 December 2026)
 
-Nothing has been compiled or run on a real board. Pushed to GitHub on 22 December 2026.
+The main board code compiles online (GitHub Actions, 23 December 2026: 85% of program space, 33% of memory). The head code has not been compiled. Nothing has been run on a real board. Pushed to GitHub on 22 December 2026.
 
 ## Done
 - Torso with the floor laser, head with the touch sensor (print files in `Downloads\ROBOT_STL`).
