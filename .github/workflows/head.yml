@@ -1,0 +1,43 @@
+name: head
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firmware/head_leo/**'
+      - 'tools/head_build/**'
+      - '.github/workflows/head.yml'
+
+jobs:
+  p4-head:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: leo
+      - uses: actions/checkout@v4
+        with:
+          repository: 78/xiaozhi-esp32
+          ref: caf76ef1b4d2f449da0a525ee3cacde3b103c429
+          path: xiaozhi
+      - uses: actions/checkout@v4
+        with:
+          repository: odudex/Kern
+          ref: 8337c7ec3aa260d4ca50f78a6eaa7761d0b5d22f
+          path: kern
+      - name: Add LEO's board to Xiaozhi
+        run: python3 leo/tools/head_build/prepare.py xiaozhi kern
+      - name: Build
+        shell: bash
+        working-directory: xiaozhi
+        run: |
+          . $IDF_PATH/export.sh
+          python scripts/build.py guition/jc4880p443c-leo
+      - name: Keep the firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: leo-head-firmware
+          path: |
+            xiaozhi/releases/*.zip
+            xiaozhi/build/merged-binary.bin
+          if-no-files-found: warn

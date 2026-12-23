@@ -1,0 +1,64 @@
+"""Puts LEO's board into a fresh Xiaozhi copy (the steps in firmware/head_leo/README.md).
+python tools/head_build/prepare.py <xiaozhi folder> <Kern folder>
+Stops with an error if Xiaozhi has changed and a step no longer fits."""
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+XZ, KERN = Path(sys.argv[1]), Path(sys.argv[2])
+BOARD = "main/boards/guition/jc4880p443c-leo"
+
+
+def edit(file, pattern, new, after=False):
+    path = XZ / file
+    text = path.read_text(encoding="utf-8")
+    found = re.search(pattern, text, re.M)
+    if not found:
+        sys.exit(f"{file}: cannot find {pattern!r}")
+    at = found.end() if after else found.start()
+    path.write_text(text[:at] + new + text[at:], encoding="utf-8")
+    print("changed", file)
+
+
+shutil.copytree(ROOT / "firmware/head_leo" / BOARD, XZ / BOARD)
+
+edit("main/Kconfig.projbuild", r"^[ \t]*config BOARD_TYPE_GUITION_JC4827W543\b",
+     '    config BOARD_TYPE_GUITION_JC4880P443C_LEO\n'
+     '        bool "Guition JC4880P443C (LEO)"\n'
+     '        depends on IDF_TARGET_ESP32P4\n')
+
+edit("main/CMakeLists.txt", r"^[ \t]*elseif\(CONFIG_BOARD_TYPE_GUITION_JC4827W543\)",
+     'elseif(CONFIG_BOARD_TYPE_GUITION_JC4880P443C_LEO)\n'
+     '    set(BOARD_DIR "guition/jc4880p443c-leo")\n'
+     '    set(BUILTIN_TEXT_FONT font_puhui_basic_30_4)\n'
+     '    set(BUILTIN_ICON_FONT font_awesome_30_4)\n'
+     '    set(DEFAULT_EMOJI_COLLECTION twemoji_64)\n')
+
+# camera driver, switched on for our board
+camera = XZ / "components/esp_cam_ov02c10"
+shutil.copytree(KERN / "components/esp_cam_ov02c10", camera)
+for name in ("CMakeLists.txt", "project_include.cmake"):
+    path = camera / name
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("CONFIG_KERN_BOARD_GUITION_43", "CONFIG_BOARD_TYPE_GUITION_JC4880P443C_LEO"),
+                    encoding="utf-8")
+
+# offline phrases in Xiaozhi's custom wake word
+WAKE = "main/audio/wake_words/custom_wake_word.cc"
+edit(WAKE, r'#include <cJSON\.h>\n', '\nconst char* LeoWord(int i);\nvoid AiHeard(const std::string& words);\n', after=True)
+edit(WAKE, r"^[ \t]*esp_mn_commands_clear\(\);",
+     '    for (int i = 0; LeoWord(i) != nullptr; i++) commands_.push_back({LeoWord(i), LeoWord(i), "leo"});\n')
+path = XZ / WAKE
+text = path.read_text(encoding="utf-8")
+start = text.index('if (command.action == "wake") {', text.index("void CustomWakeWord::FeedSamples"))
+depth, i = 0, text.index("{", start)
+while True:
+    depth += {"{": 1, "}": -1}.get(text[i], 0)
+    if depth == 0:
+        break
+    i += 1
+path.write_text(text[:i + 1] + ' else if (command.action == "leo") { AiHeard(command.text); }' + text[i + 1:],
+                encoding="utf-8")
+print("board ready")
