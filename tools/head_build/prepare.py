@@ -36,6 +36,9 @@ edit("main/CMakeLists.txt", r"^[ \t]*elseif\(CONFIG_BOARD_TYPE_GUITION_JC4827W54
      '    set(BUILTIN_ICON_FONT font_material_symbols_30_4)\n'
      '    set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)\n')
 
+# our flash layout: one big app slot
+shutil.copy(ROOT / "firmware/head_leo/partitions/leo_16m.csv", XZ / "partitions/leo_16m.csv")
+
 # camera driver, switched on for our board
 camera = XZ / "components/esp_cam_ov02c10"
 shutil.copytree(KERN / "components/esp_cam_ov02c10", camera)
