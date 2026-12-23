@@ -18,9 +18,9 @@ A board folder for the Xiaozhi voice assistant. **Nothing here has been compiled
 ```cmake
 elseif(CONFIG_BOARD_TYPE_GUITION_JC4880P443C_LEO)
     set(BOARD_DIR "guition/jc4880p443c-leo")
-    set(BUILTIN_TEXT_FONT font_puhui_basic_30_4)
-    set(BUILTIN_ICON_FONT font_awesome_30_4)
-    set(DEFAULT_EMOJI_COLLECTION twemoji_64)
+    set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
+    set(BUILTIN_ICON_FONT font_material_symbols_30_4)
+    set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
 ```
 
 4. Camera driver: copy `components/esp_cam_ov02c10` from https://github.com/odudex/Kern (keep its licence) into `components/`. In its `CMakeLists.txt` and `project_include.cmake`, change `CONFIG_KERN_BOARD_GUITION_43` to `CONFIG_BOARD_TYPE_GUITION_JC4880P443C_LEO`.

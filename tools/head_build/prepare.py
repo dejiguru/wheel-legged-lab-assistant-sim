@@ -32,9 +32,9 @@ edit("main/Kconfig.projbuild", r"^[ \t]*config BOARD_TYPE_GUITION_JC4827W543\b",
 edit("main/CMakeLists.txt", r"^[ \t]*elseif\(CONFIG_BOARD_TYPE_GUITION_JC4827W543\)",
      'elseif(CONFIG_BOARD_TYPE_GUITION_JC4880P443C_LEO)\n'
      '    set(BOARD_DIR "guition/jc4880p443c-leo")\n'
-     '    set(BUILTIN_TEXT_FONT font_puhui_basic_30_4)\n'
-     '    set(BUILTIN_ICON_FONT font_awesome_30_4)\n'
-     '    set(DEFAULT_EMOJI_COLLECTION twemoji_64)\n')
+     '    set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)\n'
+     '    set(BUILTIN_ICON_FONT font_material_symbols_30_4)\n'
+     '    set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)\n')
 
 # camera driver, switched on for our board
 camera = XZ / "components/esp_cam_ov02c10"
