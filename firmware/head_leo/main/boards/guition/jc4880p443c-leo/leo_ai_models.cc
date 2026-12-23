@@ -12,19 +12,24 @@
 // Compiled only: how well they see, and how long they take, is not tried on the board yet.
 #include "leo_ai.h"
 
+#include <coco_detect.hpp>
 #include <dl_image_define.hpp>
 #include <esp_log.h>
 #include <esp_spiffs.h>
+#include <esp_timer.h>
 #include <hand_detect.hpp>
 #include <hand_gesture_recognition.hpp>
 #include <human_face_detect.hpp>
 #include <human_face_recognition.hpp>
 #include <pedestrian_detect.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <list>
 #include <mutex>
+#include <vector>
 
 #define TAG "LeoModels"
 
@@ -39,6 +44,27 @@ std::mutex s_face_lock;                    // saving a face comes from another t
 std::atomic<int> s_saved_faces{0};
 HandDetect* s_hand = nullptr;
 HandGestureRecognizer* s_sign = nullptr;
+COCODetect* s_coco = nullptr;
+
+// Cached last face detection so WhoIsIt() avoids running s_face->run() a second time
+std::list<dl::detect::result_t> s_last_faces;
+int64_t s_last_faces_ms = 0;
+
+// Lightweight zero-flash motion detector (subsampled luma frame-diff)
+std::vector<uint8_t> s_prev_luma;
+int s_prev_w = 0, s_prev_h = 0;
+
+static const char* kCocoNames[80] = {
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
+    "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
+    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
+    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
+    "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
+    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
+    "hair drier", "toothbrush"
+};
 
 // The camera's raw picture as the models want it. Nothing is copied or unpacked.
 struct Picture {
@@ -76,16 +102,23 @@ AiSeen FindFace(const Jpeg& jpeg) {
     const Picture p(jpeg);
     if (!p) return {};
     std::lock_guard<std::mutex> hold(s_face_lock);
-    return Biggest(s_face->run(p.img), p.img.width, p.img.height);
+    auto& faces = s_face->run(p.img);
+    s_last_faces = faces;
+    s_last_faces_ms = esp_timer_get_time() / 1000;
+    return Biggest(faces, p.img.width, p.img.height);
 }
 
 AiSeen WhoIsIt(const Jpeg& jpeg) {
     const Picture p(jpeg);
     if (!p || s_saved_faces == 0) return {};
     std::lock_guard<std::mutex> hold(s_face_lock);
-    auto& faces = s_face->run(p.img);
-    AiSeen seen = Biggest(faces, p.img.width, p.img.height);
-    if (seen.found) seen.label = s_owner->recognize(p.img, faces).empty() ? "guest" : "owner";
+    const int64_t now_ms = esp_timer_get_time() / 1000;
+    if (s_last_faces.empty() || now_ms - s_last_faces_ms > 2000) {
+        s_last_faces = s_face->run(p.img);
+        s_last_faces_ms = now_ms;
+    }
+    AiSeen seen = Biggest(s_last_faces, p.img.width, p.img.height);
+    if (seen.found) seen.label = s_owner->recognize(p.img, s_last_faces).empty() ? "guest" : "owner";
     return seen;
 }
 
@@ -119,6 +152,74 @@ AiSeen ReadHand(const Jpeg& jpeg) {
     return seen;
 }
 
+AiSeen DetectMotion(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p) return {};
+    const int step = 8;
+    const int gw = p.img.width / step;
+    const int gh = p.img.height / step;
+    if (gw <= 0 || gh <= 0) return {};
+    const uint16_t* px = static_cast<const uint16_t*>(p.img.data);
+    std::vector<uint8_t> cur(gw * gh);
+    for (int gy = 0; gy < gh; gy++) {
+        for (int gx = 0; gx < gw; gx++) {
+            const uint16_t c = px[(gy * step) * p.img.width + (gx * step)];
+            const uint8_t r = ((c >> 11) & 0x1F) << 3;
+            const uint8_t g = ((c >> 5) & 0x3F) << 2;
+            const uint8_t b = (c & 0x1F) << 3;
+            cur[gy * gw + gx] = static_cast<uint8_t>((r + g + g + b) >> 2);
+        }
+    }
+    if (s_prev_w != gw || s_prev_h != gh || s_prev_luma.size() != cur.size()) {
+        s_prev_luma = std::move(cur);
+        s_prev_w = gw;
+        s_prev_h = gh;
+        return {};
+    }
+    int moved = 0;
+    long sx = 0, sy = 0;
+    for (int gy = 0; gy < gh; gy++) {
+        for (int gx = 0; gx < gw; gx++) {
+            const int idx = gy * gw + gx;
+            if (std::abs(static_cast<int>(cur[idx]) - static_cast<int>(s_prev_luma[idx])) > 26) {
+                moved++;
+                sx += gx;
+                sy += gy;
+            }
+        }
+    }
+    s_prev_luma = std::move(cur);
+    AiSeen seen;
+    const float ratio = static_cast<float>(moved) / static_cast<float>(gw * gh);
+    if (ratio >= 0.04f) {
+        seen.found = true;
+        seen.x = (static_cast<float>(sx) / moved) / gw * 2.0f - 1.0f;
+        seen.y = 1.0f - (static_cast<float>(sy) / moved) / gh * 2.0f;
+        seen.size = std::min(1.0f, ratio * 3.0f);
+        seen.label = "motion";
+    }
+    return seen;
+}
+
+AiSeen FindObjects(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p || !s_coco) return {};
+    auto& items = s_coco->run(p.img);
+    AiSeen seen = Biggest(items, p.img.width, p.img.height);
+    if (!seen.found) return seen;
+    std::string labels;
+    for (const auto& r : items) {
+        if (r.score < 0.45f || r.category < 0 || r.category >= 80) continue;
+        const char* name = kCocoNames[r.category];
+        if (labels.find(name) != std::string::npos) continue;
+        if (!labels.empty()) labels += ", ";
+        labels += name;
+        if (labels.size() > 60) break;
+    }
+    seen.label = labels;
+    return seen;
+}
+
 bool MountFaces() {
     const esp_vfs_spiffs_conf_t conf = {
         .base_path = "/faces",
@@ -149,4 +250,9 @@ void AiInstallModels() {
     s_hand = new HandDetect();
     s_sign = new HandGestureRecognizer();
     AiInstall(AiSlot::Hand, ReadHand);
+
+    AiInstall(AiSlot::Motion, DetectMotion);
+
+    s_coco = new COCODetect();
+    AiInstall(AiSlot::Objects, FindObjects);
 }

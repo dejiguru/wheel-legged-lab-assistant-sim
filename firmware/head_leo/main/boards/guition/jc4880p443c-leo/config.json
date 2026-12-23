@@ -27,7 +27,11 @@
                 "CONFIG_HTTPD_WS_SUPPORT=y",
                 "CONFIG_LWIP_MAX_SOCKETS=16",
                 "CONFIG_USE_WECHAT_MESSAGE_STYLE=n",
-                "CONFIG_USE_DEVICE_AEC=n"
+                "CONFIG_USE_DEVICE_AEC=n",
+                "CONFIG_COMPILER_OPTIMIZATION_SIZE=y",
+                "CONFIG_LOG_DEFAULT_LEVEL_WARN=y",
+                "CONFIG_LWIP_IPV6=n",
+                "CONFIG_SPIRAM_SPEED_200M=y"
             ]
         }
     ]
