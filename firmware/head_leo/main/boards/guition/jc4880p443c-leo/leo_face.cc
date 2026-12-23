@@ -20,6 +20,7 @@
 
 #include <esp_random.h>
 #include <esp_timer.h>
+#include <src/misc/cache/instance/lv_image_cache.h>
 
 #include "application.h"
 #include "jpeg_to_image.h"
