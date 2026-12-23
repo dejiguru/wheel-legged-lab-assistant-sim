@@ -4,7 +4,7 @@
 //   AiSlot::Person   pedestrian_detect        "follow me", "come here"                      LOADED
 //   AiSlot::Face     human_face_detect        his eyes look at you                          LOADED
 //   AiSlot::Owner    human_face_recognition   owner or guest, saved faces in /faces         LOADED
-//   AiSlot::Hand     hand_detect + hand_gesture_recognition  9 hand signs, see leo_words.cc   not yet
+//   AiSlot::Hand     hand_detect + hand_gesture_recognition  9 hand signs, see leo_words.cc     LOADED
 //   AiSlot::Motion   motion_detect            slot only: nothing uses it yet
 //   AiSlot::Objects  a small YOLO             slot only: nothing uses it yet
 //
@@ -16,11 +16,14 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_spiffs.h>
+#include <hand_detect.hpp>
+#include <hand_gesture_recognition.hpp>
 #include <human_face_detect.hpp>
 #include <human_face_recognition.hpp>
 #include <pedestrian_detect.hpp>
 
 #include <atomic>
+#include <cstring>
 #include <list>
 #include <mutex>
 
@@ -35,6 +38,8 @@ HumanFaceDetect* s_face = nullptr;
 HumanFaceRecognizer* s_owner = nullptr;
 std::mutex s_face_lock;                    // saving a face comes from another task than the AI one
 std::atomic<int> s_saved_faces{0};
+HandDetect* s_hand = nullptr;
+HandGestureRecognizer* s_sign = nullptr;
 
 // The camera's JPEG as an RGB picture. Frees itself.
 struct Picture {
@@ -98,6 +103,24 @@ bool SaveFace(const Jpeg& jpeg) {
 
 bool SomebodySaved() { return s_saved_faces > 0; }
 
+// The nearest hand and what it shows. An unsure reading is ignored, except the open palm: that means stop.
+AiSeen ReadHand(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p) return {};
+    const auto& hands = s_hand->run(p.img);
+    AiSeen seen = Biggest(hands, p.img.width, p.img.height);
+    if (!seen.found) return seen;
+    const dl::detect::result_t* nearest = nullptr;
+    for (const auto& h : hands) {
+        if (!nearest || h.box_area() > nearest->box_area()) nearest = &h;
+    }
+    const auto signs = s_sign->recognize(p.img, {*nearest});
+    if (signs.empty()) return seen;
+    const bool stop = strcmp(signs[0].cat_name, "five") == 0;
+    if (stop || (nearest->score >= 0.5f && signs[0].score >= 0.7f)) seen.label = signs[0].cat_name;
+    return seen;
+}
+
 bool MountFaces() {
     const esp_vfs_spiffs_conf_t conf = {
         .base_path = "/faces",
@@ -125,5 +148,7 @@ void AiInstallModels() {
     } else {
         ESP_LOGE(TAG, "no storage for faces: owner recognition is off");
     }
-    // AiInstall(AiSlot::Hand, ReadHand);
+    s_hand = new HandDetect();
+    s_sign = new HandGestureRecognizer();
+    AiInstall(AiSlot::Hand, ReadHand);
 }
