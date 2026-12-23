@@ -1167,10 +1167,7 @@ module thigh_link(side=1) {
                     cylinder(d=link_w + 8, h=boss_t, center=true);
             }
 
-            // Truss lightening windows
-            for (lx = [32, 64])
-                translate([lx, 0, 0])
-                    rrect(22, 10, link_t + 2, r=4);
+            // Solid thigh: the two lightening windows were removed for strength.
 
             // Hip 25T servo horn holes. Hub centre bore opened to O7.6 (M1) so the O7 spline
             // and the horn's centre retaining screw head (O5.5) clear the hub.
@@ -1219,10 +1216,7 @@ module shin_motor_mount(side=1) {
                         rrect(7.0, 10.0, 14.0, r=2);
             }
 
-            // Truss lightening windows (shifted up to leave solid bridge below 2nd window before Ø49 mm flange)
-            for (lx = [38, 68])
-                translate([lx, 0, 0])
-                    rrect(20, 10, link_t + 2, r=4);
+            // Solid shin: the two lightening windows were removed for strength (weak in sideways bending).
 
             // Knee M8 axle hole + M4 tie-rod bellcrank pin hole
             cylinder(d=axle_hole_d, h=link_t + 4, center=true);

@@ -33,22 +33,24 @@ node tools/firmware_test/check_words.js
 
 ## What to print
 
+Easiest: print the four ready-made plates in `print_plates/` once each (256 x 256 mm bed). Settings are in `print_plates/READ_ME_FIRST.txt`; `tools/make_plates.py` makes the plates again after a part changes. The single parts:
+
 | Part | File | How many |
 |---|---|---|
 | Torso | `stl_v6/torso_v6_floor_sensor.stl` | 1 |
 | Torso lid | `stl/torso_lid.stl` | 1 |
 | Head front | `stl_v6/head_front_v2_touch_sensor.stl` | 1 |
 | Head back cover | `stl_v6/head_back_cover_v2.stl` | 1 |
-| Screen bar | `stl_v6/head_screen_bar_PRINT_2.stl` | 2 |
-| Get-up skid | `stl_v6/get_up_skid_PRINT_2.stl` | 2 |
+| Screen bars | `stl_v6/head_screen_bars_BOTH.stl` | 1 (both are in the file) |
+| Get-up skids | `stl_v6/get_up_skids_BOTH.stl` | 1 (both are in the file) |
 | Knee spacers | `stl_v6/knee_spacers_ALL_4.stl` | 1 (all four are in the file) |
 | Thighs | `stl/thigh_link_left.stl`, `stl/thigh_link_right.stl` | 1 each |
 | Shins | `stl/shin_motor_mount_left.stl`, `stl/shin_motor_mount_right.stl` | 1 each |
-| Tie rod | `stl/tie_rod.stl` | 2 |
+| Tie rods | `stl_v6/tie_rods_BOTH.stl` | 1 (both are in the file) |
 | Rear tray | `stl/rear_tray.stl` | 1 |
 | Clip test | `stl_v6/clip_test.stl` | 1, print this first |
 
-The other files in `stl/` and everything in `cad/` belong to the older v4 body.
+`tools/make_pairs.py` makes the "BOTH" files from the single parts; run it again if one of those parts changes. The other files in `stl/` and everything in `cad/` belong to the older v4 body.
 
 ## Not in this repo
 
