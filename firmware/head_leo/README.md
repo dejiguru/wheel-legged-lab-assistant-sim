@@ -1,6 +1,6 @@
 # LEO's head firmware
 
-A board folder for the Xiaozhi voice assistant. **Nothing here has been compiled or run.**
+A board folder for the Xiaozhi voice assistant. **It compiles on GitHub (`.github/workflows/head.yml`, ESP-IDF 6.1; `tools/head_build/prepare.py` does steps 1 to 4), but has not run on a board.** Flash layout: `partitions/leo_16m.csv`, one 10.3 MB app slot (3% free, the vision models are inside it), 5.5 MB for voice models (5.2 MB used) and 64 KB for saved faces. Only one app slot, so new firmware goes in by USB, not over Wi-Fi.
 
 ## Build (needs ESP-IDF 6.0.1 or newer)
 
@@ -37,11 +37,11 @@ These settings are for the older P4 chip (v1.x). For v3.x, remove the two `REV` 
 ## Voice and wake word
 
 Listening, talking and the conversation are Xiaozhi's own code. The board folder only gives it the microphone and speaker.
-The wake word is chosen when you build, in `idf.py menuconfig`, not in this folder. For "Hey Leo" choose Xiaozhi's custom wake word. Not tried yet; the exact menu names are in Xiaozhi's menuconfig. First test with a ready-made wake word.
+The wake word is "Hey Leo", set in the board's `config.json` (custom wake word, English MultiNet 7). Not tried on a board yet.
 
 ## AI models on the head
 
-`leo_ai_models.cc` is the only file to edit: load a model there and its slot starts working. Until then LEO says he cannot do it yet.
+`leo_ai_models.cc` is the only file to edit: load a model there and its slot starts working. Until then LEO says he cannot do it yet. Person, Face, Owner and Hand are loaded (Espressif's models, compiled, not tried). To save the owner, look at him and ask him to remember you as his owner.
 
 | Slot | What starts working |
 |---|---|
@@ -75,7 +75,7 @@ for (int i = 0; LeoWord(i) != nullptr; i++) commands_.push_back({LeoWord(i), Leo
 else if (command.action == "leo") { AiHeard(command.text); }
 ```
 
-Choose the custom wake word engine and the **English** MultiNet model when you build. The phrases work while he waits for his name. During a conversation Xiaozhi's server hears you instead.
+`tools/head_build/prepare.py` makes these changes and `config.json` picks the model. The phrases work while he waits for his name. During a conversation Xiaozhi's server hears you instead.
 
 ## Head touch sensor (GPIO 30)
 
@@ -83,7 +83,7 @@ Tap: face and a small move. Three taps in 5 s: dizzy. Hold 1 s: stop. Double tap
 
 ## Untested
 
-- Everything: compiling, screen timing, sound, screen touch (reset on GPIO 3), camera, Wi-Fi, the serial link.
-- Follow and "come to me" answer "not ready" until a model is in the Person slot.
+- Everything on the board: screen timing, sound, screen touch (reset on GPIO 3), camera, Wi-Fi, the serial link.
+- Follow and "come to me": the person model looks for a whole person. LEO is short, so tilt his head up and test how close you can stand.
 - All speeds, distances and time limits are guesses to tune on the robot.
-- Until the Owner slot has a model and a saved face, anyone who talks to him can move him.
+- Until an owner face is saved, anyone who talks to him can move him. A photo of the owner may fool face recognition.

@@ -4,7 +4,7 @@ LEO is a two-wheeled robot with legs. He balances, talks, shows feelings with hi
 
 ![LEO's faces](docs/leo_faces.png)
 
-**Status, December 2026:** 3D design, simulation and a first version of all the code are done. **The main board code compiles online (GitHub Actions, 23 December 2026: 85% of program space, 33% of memory). The head code has not been compiled. Nothing has been run on a real board.**
+**Status, December 2026:** 3D design, simulation and a first version of all the code are done. **The main board code compiles online (GitHub Actions, 23 December 2026: 85% of program space, 33% of memory). The head code also compiles online (ESP-IDF 6.1, 3% of the app slot free; "Hey Leo", the offline phrases and the person, face, owner and hand sign models are built in but not tried). Nothing has been run on a real board.**
 
 ## Continue on a new laptop
 

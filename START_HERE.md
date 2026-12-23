@@ -2,7 +2,7 @@
 
 LEO is a two-wheeled robot with legs that balances, talks and follows people. By Adedeji Techs.
 
-**Status, 2026-12-22:** design, simulation and a first version of all code are done. The head board is not bought yet. The main board code compiles online (GitHub Actions, 23 December 2026: 85% of program space, 33% of memory). The head code has not been compiled. Nothing has been run on a real board.
+**Status, 2026-12-22:** design, simulation and a first version of all code are done. The head board is not bought yet. The main board code compiles online (GitHub Actions, 23 December 2026: 85% of program space, 33% of memory). The head code also compiles online (ESP-IDF 6.1, 3% of the app slot free; "Hey Leo", the offline phrases and the person, face, owner and hand sign models are built in but not tried). Nothing has been run on a real board.
 
 **New here, or a new laptop?** `README.md` says what to install. An AI assistant should read `AGENTS.md`, part 0, first.
 
