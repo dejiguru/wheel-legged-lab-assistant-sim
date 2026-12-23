@@ -379,6 +379,62 @@ void DrawFace(lv_layer_t* layer, const Frame& f) {
     }
 }
 
+// ------------------------------------------------------------------ which part of the glass to redraw
+
+// AREAS BEGIN
+// Everything eye i draws: glow, lids, brow and blush.
+lv_area_t EyeArea(const Frame& f, int i) {
+    const EyeNow& e = f.eye[i];
+    const int side = std::max(e.w / 2 + 18, e.bot > 0 ? e.w * 8 / 10 + 2 : 0);
+    int x1 = e.x - side, x2 = e.x + side;
+    int y1 = e.y - e.h / 2 - 20, y2 = e.y + e.h / 2 + 18;
+    const int half = f.brow_len[i] / 2 + 13, tilt = abs(f.brow_tilt[i]) / 2 + 13;
+    x1 = std::min(x1, f.brow_x[i] - half);
+    x2 = std::max(x2, f.brow_x[i] + half);
+    y1 = std::min(y1, f.brow_y[i] - tilt);
+    y2 = std::max(y2, f.brow_y[i] + tilt);
+    if (f.extra & X_BLUSH) {
+        x1 = std::min(x1, e.x - 70);
+        x2 = std::max(x2, e.x + 70);
+        y2 = std::max(y2, e.y + 136);
+    }
+    return {x1, y1, x2, y2};
+}
+
+lv_area_t MouthArea(const Frame& f) {
+    const int half = f.mouth_w / 2 + 10, bend = abs(f.mouth_curve) / 2 + abs(f.mouth_skew) / 2 + 10;
+    return {f.mouth_x - half, f.mouth_y - bend - f.mouth_open / 4, f.mouth_x + half, f.mouth_y + bend + f.mouth_open};
+}
+// AREAS END
+
+// Where the part was and where it is now, in one go.
+void Redraw(lv_obj_t* obj, const lv_area_t& a, const lv_area_t& b) {
+    const lv_area_t both = {std::min(a.x1, b.x1), std::min(a.y1, b.y1), std::max(a.x2, b.x2), std::max(a.y2, b.y2)};
+    lv_obj_invalidate_area(obj, &both);
+}
+
+// Redraws only what differs between two pictures of the face.
+void RedrawChanges(lv_obj_t* obj, const Frame& a, const Frame& b) {
+    const int simple = X_BLUSH | X_BOUNCE | X_SHAKE;             // extras inside the areas above
+    if (((a.extra | b.extra) & ~simple) != 0 || a.extra != b.extra) {
+        const lv_area_t face = {0, 80, 479, 639};
+        lv_obj_invalidate_area(obj, &face);
+        return;
+    }
+    const bool all = a.color != b.color;
+    const bool pupils = a.pupil != b.pupil || a.pupil_x != b.pupil_x || a.pupil_y != b.pupil_y;
+    for (int i = 0; i < 2; i++) {
+        if (all || pupils || memcmp(&a.eye[i], &b.eye[i], sizeof(EyeNow)) != 0 || a.brow_x[i] != b.brow_x[i] ||
+            a.brow_y[i] != b.brow_y[i] || a.brow_len[i] != b.brow_len[i] || a.brow_tilt[i] != b.brow_tilt[i]) {
+            Redraw(obj, EyeArea(a, i), EyeArea(b, i));
+        }
+    }
+    if (all || a.mouth_x != b.mouth_x || a.mouth_y != b.mouth_y || a.mouth_w != b.mouth_w ||
+        a.mouth_curve != b.mouth_curve || a.mouth_open != b.mouth_open || a.mouth_skew != b.mouth_skew) {
+        Redraw(obj, MouthArea(a), MouthArea(b));
+    }
+}
+
 // ------------------------------------------------------------------ objects on the screen
 
 lv_obj_t* s_eyes = nullptr;
@@ -482,6 +538,7 @@ lv_obj_t* MakeText(lv_obj_t* parent, int x, int y, int w, const lv_font_t* font,
 }
 
 void Show(lv_obj_t* obj, bool on) {
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN) != on) return;  // already so
     if (on) {
         lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
     } else {
@@ -648,9 +705,9 @@ void Animate(int finger_x, int finger_y) {
     f.tick = (g.extra & moving) ? static_cast<int>((now / 40) % 3000000) : 0;
 
     if (memcmp(&f, &s_frame, sizeof(f)) != 0) {
+        const Frame old = s_frame;
         s_frame = f;
-        lv_area_t a = {0, 80, 479, 639};                         // only the part where the face is
-        lv_obj_invalidate_area(s_eyes, &a);
+        RedrawChanges(s_eyes, old, f);
     }
 
     // The line under the face: a note first, else what he is saying.
@@ -667,7 +724,8 @@ void Animate(int finger_x, int finger_y) {
         while (cut > 0 && (text[cut] & 0xC0) == 0x80) cut--;     // not inside a UTF-8 letter
         text = text.substr(0, cut) + "...";
     }
-    lv_obj_set_style_text_font(s_note, (note && text.size() <= 34) ? s_big : s_small, 0);
+    const lv_font_t* font = (note && text.size() <= 34) ? s_big : s_small;
+    if (lv_obj_get_style_text_font(s_note, LV_PART_MAIN) != font) lv_obj_set_style_text_font(s_note, font, 0);
     SetText(s_note, text.c_str());
 }
 

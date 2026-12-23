@@ -27,10 +27,19 @@ jobs:
           path: kern
       - name: Add LEO's board to Xiaozhi
         run: python3 leo/tools/head_build/prepare.py xiaozhi kern
+      - name: Reuse what was compiled before
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: head-${{ github.run_id }}
+          restore-keys: head-
       - name: Build
+        env:
+          IDF_CCACHE_ENABLE: 1
         shell: bash
         working-directory: xiaozhi
         run: |
+          export CCACHE_DIR=$GITHUB_WORKSPACE/.ccache
           . $IDF_PATH/export.sh
           python scripts/build.py guition/jc4880p443c-leo
       - name: List every compile error
