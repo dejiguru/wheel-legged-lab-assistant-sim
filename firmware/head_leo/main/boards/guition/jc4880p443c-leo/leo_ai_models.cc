@@ -1,36 +1,129 @@
 // Put the AI models in here, one at a time. This is the only file to edit for a new model.
 //
 // The models are Espressif's, from https://github.com/espressif/esp-dl (folder "models"):
-//   AiSlot::Person   pedestrian_detect        about 50 ms    "follow me", "come here"
-//   AiSlot::Face     human_face_detect        about 15 ms    his eyes look at you
-//   AiSlot::Owner    human_face_recognition   about 85 ms    owner or guest (needs human_face_detect too)
-//   AiSlot::Hand     hand_detect + hand_gesture_recognition  about 75 ms    9 hand signs, see leo_words.cc
+//   AiSlot::Person   pedestrian_detect        "follow me", "come here"                      LOADED
+//   AiSlot::Face     human_face_detect        his eyes look at you                          LOADED
+//   AiSlot::Owner    human_face_recognition   owner or guest, saved faces in /faces         LOADED
+//   AiSlot::Hand     hand_detect + hand_gesture_recognition  9 hand signs, see leo_words.cc   not yet
 //   AiSlot::Motion   motion_detect            slot only: nothing uses it yet
 //   AiSlot::Objects  a small YOLO             slot only: nothing uses it yet
 //
-// How to add one:
-//   1. Add the model's component in main/idf_component.yml, as its README in esp-dl says.
-//   2. Write a function like the example: decode the JPEG, run the model, fill in AiSeen.
-//   3. AiInstall(...) it below. Start with Person.
-//
-// Example (the two capital lines are the model's own calls: copy them from its example in esp-dl):
-//
-//   AiSeen FindPerson(const Jpeg& picture) {
-//       AiSeen seen;
-//       // DECODE picture.data INTO AN RGB IMAGE
-//       // RUN THE MODEL; take the biggest box: left, top, right, bottom in pixels
-//       // seen.found = true;
-//       // seen.x = (left + right) / picture.width - 1.0f;
-//       // seen.y = 1.0f - (top + bottom) / picture.height;
-//       // seen.size = (bottom - top) / (float)picture.height;
-//       return seen;
-//   }
+// The components are added to Xiaozhi by tools/head_build/prepare.py.
+// Compiled only: how well they see, and how long they take, is not tried on the board yet.
 #include "leo_ai.h"
 
+#include <dl_image_jpeg.hpp>
+#include <esp_heap_caps.h>
+#include <esp_log.h>
+#include <esp_spiffs.h>
+#include <human_face_detect.hpp>
+#include <human_face_recognition.hpp>
+#include <pedestrian_detect.hpp>
+
+#include <atomic>
+#include <list>
+#include <mutex>
+
+#define TAG "LeoModels"
+
+namespace {
+
+constexpr char kFaceFile[] = "/faces/owner.db";
+
+PedestrianDetect* s_person = nullptr;
+HumanFaceDetect* s_face = nullptr;
+HumanFaceRecognizer* s_owner = nullptr;
+std::mutex s_face_lock;                    // saving a face comes from another task than the AI one
+std::atomic<int> s_saved_faces{0};
+
+// The camera's JPEG as an RGB picture. Frees itself.
+struct Picture {
+    dl::image::img_t img{};
+    explicit Picture(const Jpeg& jpeg) {
+        const dl::image::jpeg_img_t in = {.data = (void*)jpeg.data.data(), .data_len = jpeg.data.size()};
+        img = dl::image::sw_decode_jpeg(in, dl::image::DL_IMAGE_PIX_TYPE_RGB888);
+    }
+    ~Picture() { heap_caps_free(img.data); }
+    Picture(const Picture&) = delete;
+    explicit operator bool() const { return img.data != nullptr; }
+};
+
+// The biggest box = the nearest one.
+AiSeen Biggest(const std::list<dl::detect::result_t>& found, int width, int height) {
+    AiSeen seen;
+    const dl::detect::result_t* best = nullptr;
+    for (const auto& r : found) {
+        if (!best || r.box_area() > best->box_area()) best = &r;
+    }
+    if (!best) return seen;
+    seen.found = true;
+    seen.x = (best->box[0] + best->box[2]) / static_cast<float>(width) - 1.0f;
+    seen.y = 1.0f - (best->box[1] + best->box[3]) / static_cast<float>(height);
+    seen.size = (best->box[3] - best->box[1]) / static_cast<float>(height);
+    return seen;
+}
+
+AiSeen FindPerson(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p) return {};
+    return Biggest(s_person->run(p.img), p.img.width, p.img.height);
+}
+
+AiSeen FindFace(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p) return {};
+    std::lock_guard<std::mutex> hold(s_face_lock);
+    return Biggest(s_face->run(p.img), p.img.width, p.img.height);
+}
+
+AiSeen WhoIsIt(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p || s_saved_faces == 0) return {};
+    std::lock_guard<std::mutex> hold(s_face_lock);
+    auto& faces = s_face->run(p.img);
+    AiSeen seen = Biggest(faces, p.img.width, p.img.height);
+    if (seen.found) seen.label = s_owner->recognize(p.img, faces).empty() ? "guest" : "owner";
+    return seen;
+}
+
+bool SaveFace(const Jpeg& jpeg) {
+    const Picture p(jpeg);
+    if (!p) return false;
+    std::lock_guard<std::mutex> hold(s_face_lock);
+    auto& faces = s_face->run(p.img);
+    if (faces.empty() || s_owner->enroll(p.img, faces) != ESP_OK) return false;
+    s_saved_faces = s_owner->get_num_feats();
+    return true;
+}
+
+bool SomebodySaved() { return s_saved_faces > 0; }
+
+bool MountFaces() {
+    const esp_vfs_spiffs_conf_t conf = {
+        .base_path = "/faces",
+        .partition_label = "faces",
+        .max_files = 2,
+        .format_if_mount_failed = true,            // empty on the first start
+    };
+    return esp_vfs_spiffs_register(&conf) == ESP_OK;
+}
+
+}  // namespace
+
 void AiInstallModels() {
-    // AiInstall(AiSlot::Person, FindPerson);
-    // AiInstall(AiSlot::Face, FindFace);
-    // AiInstall(AiSlot::Owner, WhoIsIt);
-    // AiInstallEnroll(SaveFace, SomebodySaved);         // together with Owner
+    s_person = new PedestrianDetect();
+    AiInstall(AiSlot::Person, FindPerson);
+
+    s_face = new HumanFaceDetect();
+    AiInstall(AiSlot::Face, FindFace);
+
+    if (MountFaces()) {
+        s_owner = new HumanFaceRecognizer(kFaceFile);
+        s_saved_faces = s_owner->get_num_feats();
+        AiInstall(AiSlot::Owner, WhoIsIt);
+        AiInstallEnroll(SaveFace, SomebodySaved);
+    } else {
+        ESP_LOGE(TAG, "no storage for faces: owner recognition is off");
+    }
     // AiInstall(AiSlot::Hand, ReadHand);
 }

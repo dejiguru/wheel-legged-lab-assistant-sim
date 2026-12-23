@@ -39,6 +39,14 @@ edit("main/CMakeLists.txt", r"^[ \t]*elseif\(CONFIG_BOARD_TYPE_GUITION_JC4827W54
 # our flash layout: one big app slot
 shutil.copy(ROOT / "firmware/head_leo/partitions/leo_16m.csv", XZ / "partitions/leo_16m.csv")
 
+# Espressif's vision models (leo_ai_models.cc) and the storage for saved faces
+MODELS = {"human_face_detect": "~0.5.3", "human_face_recognition": "~0.3.4", "pedestrian_detect": "~0.3.4"}
+edit("main/idf_component.yml", r"^dependencies:[ \t]*\r?\n",
+     "".join(f'  espressif/{name}:\n    version: "{v}"\n    rules:\n    - if: target in [esp32p4]\n'
+             for name, v in MODELS.items()), after=True)
+edit("main/CMakeLists.txt", r'^set\(MAIN_PRIV_REQUIRES_EXTRA ""\)\r?\n',
+     'list(APPEND MAIN_PRIV_REQUIRES_EXTRA spiffs)\n', after=True)
+
 # camera driver, switched on for our board
 camera = XZ / "components/esp_cam_ov02c10"
 shutil.copytree(KERN / "components/esp_cam_ov02c10", camera)
