@@ -10,7 +10,7 @@ on:
 jobs:
   p4-head:
     runs-on: ubuntu-latest
-    container: espressif/idf:v6.0.1
+    container: espressif/idf:release-v6.1
     steps:
       - uses: actions/checkout@v4
         with:
