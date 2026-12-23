@@ -48,6 +48,14 @@ for name in ("CMakeLists.txt", "project_include.cmake"):
     path.write_text(text.replace("CONFIG_KERN_BOARD_GUITION_43", "CONFIG_BOARD_TYPE_GUITION_JC4880P443C_LEO"),
                     encoding="utf-8")
 
+# Xiaozhi's build script picks a ready-made wake word; keep our custom one (needed for LEO's phrases)
+edit("scripts/build.py", r"^[ \t]*user_options\.extend\(wake_word_options\)",
+     '        if "CONFIG_USE_CUSTOM_WAKE_WORD=y" in build.get("sdkconfig_append", []):\n'
+     '            selected_wake_word, display_name_option = "disabled", None\n'
+     '            wake_word_options = ["CONFIG_WAKE_WORD_DISABLED=n", "CONFIG_USE_ESP_WAKE_WORD=n",\n'
+     '                                 "CONFIG_USE_AFE_WAKE_WORD=n", "CONFIG_USE_CUSTOM_WAKE_WORD=y"]\n'
+     '            wake_word_symbols = ["CONFIG_USE_CUSTOM_WAKE_WORD"]\n')
+
 # offline phrases in Xiaozhi's custom wake word
 WAKE = "main/audio/wake_words/custom_wake_word.cc"
 edit(WAKE, r'#include <cJSON\.h>\n', '\nconst char* LeoWord(int i);\nvoid AiHeard(const std::string& words);\n', after=True)
