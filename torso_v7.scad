@@ -14,7 +14,7 @@ BR = [[41,57],[53,45],[57,28],[57,-28],[52,-47],[43,-57]];   // rear face, x = -
 
 module v6_outer()  hull() { hs(BF, 55.9, 56);        hs(BM, -42, 47);      hs(BR, -56, -55.9); }
 module v6_cavity() {
-    hull() { hs(BF, 52.9, 53, wall);  hs(BM, -41, 45.5, wall); hs(BR, -53, -52.9, wall); }
+    hull() { hs(BF, 52.9, 53, wall);  hs(BM, -41, 45.5, wall); hs(BR, -53, -52.9, 3.5); }   // 3.5: same as the rear opening, no ledge
     // upper side walls: 2 mm instead of 3, no screws there. The slanted end needs no support
     intersection() {
         hull() { hs(BM, -13, 42, 2); hs(BM, -15, 43.5, wall); }
@@ -106,7 +106,10 @@ module torso() {
                     translate([-66, sy - 2, 67]) cube([6.1, 4, 3]);
                     translate([-58.2, sy - 2, 67]) cube([0.2, 4, 0.9]);
                 }
-                translate([-82, sy, 62.0]) cylinder(d=12.0, h=4.0, center=true);
+                hull() {
+                    translate([-82, sy, 62.0]) cylinder(d=12.0, h=4.0, center=true);
+                    translate([-68, sy - 5, 63.8]) cube([0.2, 10, 0.2]);
+                }
                 hull() {
                     translate([-42, sy, 66.0]) cylinder(d=12.0, h=4.0, center=true);
                     translate([-29, sy - 4, 64]) cube([0.2, 8, 1.2]);
@@ -159,8 +162,8 @@ module v7_inside() {
     color("#D08A2E") for (side = [-1, 1]) translate([-10.8, side*67 - 6.5, sv_z - 0.4]) cube([41.6, 13, 0.8]);
     color("#38424D") intersection() {   // ramp under the lip below the rear hatch
         v6_outer();
-        translate([0, 43, 0]) rotate([90, 0, 0]) linear_extrude(height=86)
-            polygon([[-53, -62], [-53, -52.4], [-47, -52.4], [-37.4, -62]]);
+        translate([0, 53, 0]) rotate([90, 0, 0]) linear_extrude(height=106)
+            polygon([[-53, -62], [-53, -52], [-47, -52], [-37, -62]]);
     }
     color("#4A5664") for (mx = [-1, 1]) for (my = [-1, 1]) difference() {
         v6_post(-14.5 + mx*driver_pitch/2, my*driver_pitch/2, -61.2, 9.2, 7.0);
@@ -180,6 +183,8 @@ module v7_inside() {
         v6_lipo_deck();
         for (s = [-1, 1]) for (y = [30, 47]) translate([26, s*y, -25]) linear_extrude(height=2.9) polygon([[-11,0],[0,-7],[11,0],[0,7]]);
     }
+    // slope in front of the battery lip (the strap slot in the middle stays free)
+    color("#262D35") for (s = [-1, 1]) translate([0, s*22.5 + 9.5, 0]) rotate([90, 0, 0]) linear_extrude(height=19) polygon([[48.1, -22.1], [53.3, -22.1], [48.1, -17]]);
     color("#262D35") difference() { v6_shelf(); translate([-60, -80, 4]) cube([108, 160, 2.1]); }
 }
 

@@ -126,7 +126,7 @@ def slice_one(job):
                 e = new
         g = 3.14159 * 0.875 ** 2 / 1000 * density                     # grams per mm of filament
         support = sum(v for k, v in used.items() if k.startswith("Support")) * g
-        warn = " ".join(l for l in (r.stdout + r.stderr).splitlines() if re.search("warn|error|stab", l, re.I))[:300]
+        warn = "" if name.endswith("alone") else " / ".join(l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip() and not re.search("=>|Slicing|Done", l))[:700]
         if name.endswith("alone"):
             for t in touches(touch):
                 print(f"[touch {name}] height {t[5]:.0f}-{t[6]:.0f}  x {t[1]:.0f}..{t[2]:.0f}  y {t[3]:.0f}..{t[4]:.0f}  {t[0] * g:.2f} g", file=sys.stderr)
