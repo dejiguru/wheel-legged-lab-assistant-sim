@@ -57,6 +57,8 @@ module v6_servo_cut(side) {
     translate([sv_shift, 0, sv_z]) {
         // room inside for the case and ears, up to the seat face
         translate([0, side * (sv_seat + 27)/2, 0]) cube([57, sv_seat - 27, 21.4], center=true);
+        // slanted end of that room: prints without support
+        translate([0, 0, -10.7]) linear_extrude(height=21.4) polygon([[-28.4, side*60], [-28.4, side*55], [-33.4, side*55]]);
         // case nose passes out through wall and side cover
         translate([0, side * 68, 0]) rotate([90, 0, 0]) rrect(41.2, 21.2, 20, r=0.5);
         // relief for the small ribs on top of the ears
@@ -134,7 +136,8 @@ module v6_shelf() {
             }
             // MPU-6050: screwed down (it must not move)
             for (iy = [-7.6, 7.6]) v6_post(24, iy, 8.4, 2.1, 5.5);
-            translate([15.0, 0, 9.5]) cube([2.0, 14.0, 2.0], center=true);
+            translate([14.0, -7, 8.4]) hull() { cube([2.0, 14.0, 2.1]); cube([4.2, 14.0, 0.1]); }
+            for (iy = [-7.6, 7.6]) hull() { translate([24, iy, 8.4]) cylinder(d=5.5, h=2.1); translate([28.8, iy - 1.5, 8.4]) cube([0.2, 3, 0.1]); }
 
             // ESP32, pins up: 4 edge rests + clips on its two short ends
             for (r = [[-12.7, -58], [-12.7, -41], [9.8, -58], [9.8, -14.5]]) hull() {
@@ -148,7 +151,9 @@ module v6_shelf() {
             // UBEC: 4 side clips + low corner stops
             for (d = [-1, 1]) {
                 for (x = [-33, -9]) v6_clip(x, 8, 42 + d*(ubec_w/2 + 0.2), d, ubec_h, 0.8, 1.4);
-                for (e = [-1, 1]) translate([-16 + e*(ubec_l/2 + 1.0), 42 + d*6.5, 9.4]) cube([1.4, 3, 2.0], center=true);
+                // stops, slanted so they print without support
+                translate([9.3, 42 + d*6.5 - 1.5, 8.4]) hull() { cube([1.4, 3, 2.0]); cube([3.6, 3, 0.1]); }
+                translate([-43.6, 42 + d*6.5 - 1.5, 8.4]) hull() { cube([2.3, 3, 0.1]); cube([0.4, 3, 2.0]); }
             }
 
             // Mini560 converters: raised rests with end stops + a clip each side
@@ -158,13 +163,14 @@ module v6_shelf() {
                     translate([buck_x - bl/2 - 1.6, by + d*7 - 1, 8.4]) cube([bl + 3.2, 2, buck_rest + 0.1]);
                     translate([buck_x + bl/2 + 1.6 + 2.4, by + d*7 - 1, 8.4]) cube([0.1, 2, 0.2]);
                 }
-                for (e = [-1, 1]) translate([buck_x + e*(bl/2 + 0.8) - 0.8, by + d*7 - 1, 8.4]) cube([1.6, 2, buck_rest + 2.4]);
+                translate([buck_x + bl/2, by + d*7 - 1, 8.4]) cube([1.6, 2, buck_rest + 2.4]);
+                translate([buck_x - bl/2 - 2.4, by + d*7 - 1, 8.4]) hull() { cube([2.4, 2, buck_rest + 0.2]); cube([0.4, 2, buck_rest + 2.2]); }
                 v6_clip(buck_x, 8, by + d*(buck_w/2 + 0.2), d, buck_rest + buck_h, 0.6, 1.2);
             }
         }
         // cable slots
         for (cy = [-51, 51]) translate([29, cy, z]) rrect(18, 7, 5, r=3);
-        for (cy = [-17, 17]) translate([16, cy, z]) rrect(9, 11, 5, r=3);
+        for (cy = [-17, 17]) translate([0, cy, z - 2.5]) linear_extrude(height=5) polygon([[20.5,-5.5],[20.5,5.5],[16.5,5.5],[11.5,0.5],[11.5,-0.5],[16.5,-5.5]]);
         // MPU pilots
         for (iy = [-7.6, 7.6]) translate([24, iy, 9.5]) cylinder(d=2.7, h=3.0, center=true);
         // labels

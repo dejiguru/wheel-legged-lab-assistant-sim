@@ -155,6 +155,8 @@ module torso() {
 module v7_inside() {
     color("#4A5664") v6_lid_bosses();
     for (side = [-1, 1]) v6_servo_seat(side);
+    // thin rib that carries the roof of each servo opening while printing: SNAP IT OUT with pliers before fitting the servo
+    color("#D08A2E") for (side = [-1, 1]) translate([-10.8, side*67 - 6.5, sv_z - 0.4]) cube([41.6, 13, 0.8]);
     color("#38424D") intersection() {   // ramp under the lip below the rear hatch
         v6_outer();
         translate([0, 43, 0]) rotate([90, 0, 0]) linear_extrude(height=86)

@@ -45,7 +45,8 @@ const P = { driver: [[-14.5, 0, -44], [55, 55, 16]], battery: [[27.7, 0, -9.5], 
 for (const s of [-1, 1]) { P['servo' + s] = [[10, s * 49.55, -36], [40.2, 42.3, 20.2]]; P['servo ears' + s] = [[10, s * 58.4, -36], [54.3, 3.2, 20.2]]; }
 for (const [k, [c, z]] of Object.entries(P)) {
   let a = 0, b = 0, l = 0, n = 0; const g = z.map(q => Math.max(2, Math.min(6, Math.ceil(q / 5))));
-  for (let i = 0; i < g[0]; i++) for (let j = 0; j < g[1]; j++) for (let m = 0; m < g[2]; m++) { const p = [i / (g[0] - 1), j / (g[1] - 1), m / (g[2] - 1)].map((t, q) => c[q] + (t - .5) * (z[q] - .2)); n++; a += hit(N, p); b += hit(O, p); if (LID) l += hit(LID, p); }
+  if (k.startsWith('servo')) g[2] = 6;
+  for (let i = 0; i < g[0]; i++) for (let j = 0; j < g[1]; j++) for (let m = 0; m < g[2]; m++) { const p = [i / (g[0] - 1), j / (g[1] - 1), m / (g[2] - 1)].map((t, q) => c[q] + (t - .5) * (z[q] - .2)); if (k.startsWith('servo') && Math.abs(p[1]) > 60 && Math.abs(p[2] + 36) < .5) continue; /* the snap-out rib */ n++; a += hit(N, p); b += hit(O, p); if (LID) l += hit(LID, p); }
   console.log(a > b || l ? 'FAIL' : 'ok  ', k, `touches plastic at ${a} of ${n} points (old ${b}, lid ${l})`);
 }
 // holes: open on the axis, plastic round it
