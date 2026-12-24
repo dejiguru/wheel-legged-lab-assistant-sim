@@ -47,11 +47,15 @@ Easiest: print the four ready-made plates in `print_plates/` once each (256 x 25
 | Screen bars | `stl_v6/head_screen_bars_BOTH.stl` | 1 (both are in the file) |
 | Get-up skids | `stl_v6/get_up_skids_BOTH.stl` | 1 (both are in the file) |
 | Knee spacers | `stl_v6/knee_spacers_ALL_4.stl` | 1 (all four are in the file) |
-| Thighs | `stl/thigh_link_left.stl`, `stl/thigh_link_right.stl` | 1 each |
-| Shins | `stl/shin_motor_mount_left.stl`, `stl/shin_motor_mount_right.stl` | 1 each |
+| Thighs (stronger, solid) | `stl/thigh_link_left.stl`, `stl/thigh_link_right.stl` | 1 each |
+| Shins (stronger, solid) | `stl/shin_motor_mount_left.stl`, `stl/shin_motor_mount_right.stl` | 1 each |
 | Tie rods | `stl_v6/tie_rods_BOTH.stl` | 1 (both are in the file) |
 | Rear tray | `stl_v7/rear_tray_v7.stl` (same bolts, 35 % less plastic) | 1 |
 | Clip test | `stl_v6/clip_test.stl` | 1, print this first |
+
+The legs were made stronger: picture and stress results in [docs/LEG_STRENGTH.md](docs/LEG_STRENGTH.md).
+
+![Old legs left, stronger legs right](docs/leg_strength.png)
 
 `tools/make_pairs.py` makes the "BOTH" files from the single parts; run it again if one of those parts changes. The other files in `stl/` and everything in `cad/` belong to the older v4 body.
 
