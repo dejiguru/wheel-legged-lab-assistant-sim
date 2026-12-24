@@ -36,7 +36,7 @@ node tools/firmware_test/check_words.js
 
 ## What to print
 
-Easiest: print the four ready-made plates in `print_plates/` once each (256 x 256 mm bed). Settings are in `print_plates/READ_ME_FIRST.txt`; `tools/make_plates.py` makes the plates again after a part changes. **The plates still hold the older v6 body and lid.** The single parts:
+Easiest: print the four ready-made plates in `print_plates/` once each (256 x 256 mm bed). Settings are in `print_plates/READ_ME_FIRST.txt`; `tools/make_plates.py` makes the plates again after a part changes. The plates hold the v7 body and lid. The single parts:
 
 | Part | File | How many |
 |---|---|---|

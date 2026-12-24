@@ -1,0 +1,17 @@
+# Slices the print plates online and shows time, grams and support for each one.
+name: slice
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["print_plates/**", "tools/slice_plates.py", ".github/workflows/slice.yml"]
+permissions:
+  contents: read
+jobs:
+  slice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends prusa-slicer >/dev/null
+      - run: python3 tools/slice_plates.py

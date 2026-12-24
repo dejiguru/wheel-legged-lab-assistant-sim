@@ -1,4 +1,6 @@
-LEO - 4 BUILD PLATES
+LEO - 4 BUILD PLATES (24 December 2026: new body v7 and its new lid)
+The body is on plate 2 and its lid on plate 1. Do not mix them with older prints:
+the old lid does not fit the new body.
 
 There are 4 files. Each file is one full plate, already arranged.
 PRINT EVERY FILE ONCE. Do not rotate, scale or make copies.

@@ -8,16 +8,16 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "print_plates"
 BED, EDGE, GAP = 256, 5, 4.5                  # mm: bed, least room to the edge, least room between parts
-V6, V4 = "stl_v6/", "stl/"
+V7, V6, V4 = "stl_v7/", "stl_v6/", "stl/"
 # plate: list of (file, turn in degrees, left x, front y); "flat 90" = first turned to the least room, then 90. Then the whole plate is centred on the bed.
 PLATES = {
     "1_PETG_legs_and_lid": [
-        (V4 + "shin_motor_mount_right.stl", 180, 0, 0), (V4 + "torso_lid.stl", 180, 0, 61),
+        (V4 + "shin_motor_mount_right.stl", 180, 0, 0), (V7 + "torso_lid_v7.stl", 180, 0, 61),
         (V4 + "shin_motor_mount_left.stl", 270, 155, 0), (V4 + "thigh_link_left.stl", 0, 0, 174),
         (V4 + "thigh_link_right.stl", 90, 199, 39), (V4 + "tie_rod.stl", 0, 0, 216), (V4 + "tie_rod.stl", 270, 136, 45),
         (V6 + "clip_test.stl", 270, 216, 0), (V6 + "knee_spacers_ALL_4.stl", 270, 160, 153)],
     "2_PETG_torso_and_skids": [
-        (V6 + "torso_v6_floor_sensor.stl", 0, 0, 0), (V6 + "get_up_skid_PRINT_2.stl", "flat 90", 117, 0),
+        (V7 + "torso_v7.stl", 0, 0, 0), (V6 + "get_up_skid_PRINT_2.stl", "flat 90", 117, 0),
         (V6 + "get_up_skid_PRINT_2.stl", "flat 180", 20, 169)],
     "3_PLA_head_front_and_tray": [(V6 + "head_front_v2_touch_sensor.stl", 90, 0, 0), (V4 + "rear_tray.stl", 0, 137, 12)],
     "4_PLA_head_back_and_bars": [(V6 + "head_back_cover_v2.stl", 0, 0, 0), (V6 + "head_screen_bar_PRINT_2.stl", 90, 141, 20),
