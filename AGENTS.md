@@ -10,7 +10,7 @@ This part is newer than everything below it. Where they differ, this part is rig
 
 **The robot**
 - His name is **LEO**, male ("he"), by Adedeji Techs. Do not use the names Ella or Titan in new work.
-- Current body: **v6 torso, v2 head** (`torso_v6.scad`, `head_v2.scad`), legs and tray from v4 (`robot_assembly.scad`). The list of files to print is in `README.md`. v5 was dropped.
+- Current body: **v7 torso and lid, v2 head** (`torso_v7.scad`, which builds on `torso_v6.scad`, and `head_v2.scad`; v7 = v6 inside, with the look of the head), legs and tray from v4 (`robot_assembly.scad`). The list of files to print is in `README.md`. v5 was dropped.
 - Two boards: main ESP32 (balance, wheels, legs, lasers) and the ESP32-P4 head (voice, eyes, camera, joystick page). The head gives goals; the main board keeps him safe and standing by itself.
 - The head board is not bought yet. **The main board code compiles online (GitHub Actions, 23 December 2026: 85% of program space, 33% of memory). The head code also compiles online (ESP-IDF 6.1, 3% of the app slot free; "Hey Leo", the offline phrases and the person, face, owner and hand sign models are built in but not tried). Nothing has been run on a real board.** `.github/workflows/build.yml` compiles and tests on every push. Say so honestly; "passes" means in the simulation.
 
@@ -29,6 +29,7 @@ This part is newer than everything below it. Where they differ, this part is rig
 - messages between the boards (either side): `node tools/firmware_test/link_test.js`, and `link_test.js broken` after changing the test itself
 - his decisions (`leo_brain.cc`): `node tools/firmware_test/brain_test.js`
 - balance code, harder: `node tools/firmware_test/conditions.js` with `terrain`, `robots`, `pushes`, `limits` or `body`
+- body: `node tools/check_body.js` new torso, old torso, new lid (print files)
 - phrases or hand signs: `node tools/firmware_test/check_words.js`
 - faces: `node tools/face_demo/check.js`
 - pages: `tuner_demo.js` and `tools/manual_demo/server.js` show them with a simulated robot

@@ -36,12 +36,12 @@ node tools/firmware_test/check_words.js
 
 ## What to print
 
-Easiest: print the four ready-made plates in `print_plates/` once each (256 x 256 mm bed). Settings are in `print_plates/READ_ME_FIRST.txt`; `tools/make_plates.py` makes the plates again after a part changes. The single parts:
+Easiest: print the four ready-made plates in `print_plates/` once each (256 x 256 mm bed). Settings are in `print_plates/READ_ME_FIRST.txt`; `tools/make_plates.py` makes the plates again after a part changes. **The plates still hold the older v6 body and lid.** The single parts:
 
 | Part | File | How many |
 |---|---|---|
-| Torso | `stl_v6/torso_v6_floor_sensor.stl` | 1 |
-| Torso lid | `stl/torso_lid.stl` | 1 |
+| Torso | `stl_v7/torso_v7.stl` (lies on its front face) | 1 |
+| Torso lid | `stl_v7/torso_lid_v7.stl` (lies on its rear face; the old lid does not fit v7) | 1 |
 | Head front | `stl_v6/head_front_v2_touch_sensor.stl` | 1 |
 | Head back cover | `stl_v6/head_back_cover_v2.stl` | 1 |
 | Screen bars | `stl_v6/head_screen_bars_BOTH.stl` | 1 (both are in the file) |

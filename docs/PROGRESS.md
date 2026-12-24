@@ -19,7 +19,9 @@ The main board code compiles online (GitHub Actions, 23 December 2026: 85% of pr
   - Weight and CAD: no change needed. Weight 15 mm higher takes about 9 % harder pushes, 15 mm lower 10 % less. Wheels of 80 mm do not climb better (grip is the limit) and are worse on slippery ramps.
   - Changed in the balance code: he starts when held within 6 deg of upright (was 3: 14 of 120 random robots never started); the leg calculation needs 64 % fewer sine calls per step, same answers within 0.01 deg. Other strengths and dampings, and the networks, were not better than what we have, so no new training.
   - Changed in the head: "come here" ended about 3 m away and "follow me" trailed 3 to 4 m behind, because the height of the box says nothing up close. He now uses its width and the front laser and stops at about 1 m (0.9 to 1.4 m, depending on the lens, which we do not know yet: `kNearWidth` in `leo_brain.cc`). He waits up to 10 s when somebody steps in between, and looks one full turn round before he gives up.
-  - **Not compiled yet.**
+  - Both boards compile online with these changes (24 December 2026). Not run on a real board.
+
+- Body v7, 24 December 2026 (`torso_v7.scad`): the v6 body with the cut corners, face lines, slashes and fins of the head. Same mounting points, shelf, battery deck and sensors. Checked on the print files with `tools/check_body.js`: one closed piece, all holes as in v6, no part touches the shell, nothing stands out toward the legs. About 3 % more plastic than v6. New lid too (the v6 lid pads stuck 0.5 mm into the body; fixed in v7). Not sliced and not printed; the plates in `print_plates/` still hold v6.
 
 ## Not checked
 - Eyes demo page (`tools/face_demo/index.html`): swipe, hold and "pat his head" buttons. All 20 feelings are in `docs/leo_faces.png`.

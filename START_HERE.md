@@ -20,7 +20,7 @@ LEO is a two-wheeled robot with legs that balances, talks and follows people. By
 
 | Folder or file | What it is |
 |---|---|
-| `torso_v6.scad`, `head_v2.scad`, `robot_v6_full.scad`, `skids_v1.scad`, `knee_spacers.scad` | Current 3D design |
+| `torso_v7.scad` (body, F5 shows it with the head), `torso_v6.scad` (its inside), `head_v2.scad`, `robot_v6_full.scad`, `skids_v1.scad`, `knee_spacers.scad` | Current 3D design |
 | `docs/robot_3d_sim.html` | 3D simulation: open it in a browser |
 | `tools/` | Simulation, tuning and network training |
 | `firmware/base_esp32_balance/` | Main ESP32: balance, both neural networks, lasers, tuning page. Arduino IDE, library "VL53L0X" by Pololu |
