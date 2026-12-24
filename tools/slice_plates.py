@@ -69,6 +69,19 @@ machine_max_feedrate_y = 400,400
 """
 
 
+def touches(points):
+    """Groups the places where support touches the part: grams-free list of (length mm, x, y, height)."""
+    groups = []
+    for x, y, z, e in points:
+        for g in groups:
+            if g[1] - 4 < x < g[2] + 4 and g[3] - 4 < y < g[4] + 4 and g[5] - 1 < z < g[6] + 1:
+                g[0] += e; g[1] = min(g[1], x); g[2] = max(g[2], x); g[3] = min(g[3], y); g[4] = max(g[4], y); g[5] = min(g[5], z); g[6] = max(g[6], z)
+                break
+        else:
+            groups.append([e, x, x, y, y, z, z])
+    return sorted(groups, key=lambda g: -g[6])
+
+
 def slice_one(job):
     name, file, density, *rest = job
     with tempfile.TemporaryDirectory() as d:
@@ -78,6 +91,8 @@ def slice_one(job):
         if not out.exists():
             return name, None, (r.stdout + r.stderr)[-1500:]
         kind, e, z, used, where = "", 0.0, 0.0, {}, {}
+        x = y = 0.0
+        touch = []
         time = "?"
         for line in out.open(errors="replace"):
             if line.startswith(";TYPE:"):
@@ -90,14 +105,21 @@ def slice_one(job):
                 e = float(re.search(r"E([-\d.]+)", line)[1])
             elif line.startswith("G1 ") and (m := re.search(r"E([-\d.]+)", line)):
                 new = float(m[1])
+                if a := re.search(r"X([-\d.]+)", line): x = float(a[1])
+                if a := re.search(r"Y([-\d.]+)", line): y = float(a[1])
                 if new > e and ("X" in line or "Y" in line):
                     used[kind] = used.get(kind, 0) + new - e
                     if kind.startswith("Support"):
                         where[int(z // 10) * 10] = where.get(int(z // 10) * 10, 0) + new - e
+                    if kind == "Support material interface":
+                        touch.append((x, y, z, new - e))
                 e = new
         g = 3.14159 * 0.875 ** 2 / 1000 * density                     # grams per mm of filament
         support = sum(v for k, v in used.items() if k.startswith("Support")) * g
         warn = " ".join(l for l in (r.stdout + r.stderr).splitlines() if re.search("warn|error|stab", l, re.I))[:300]
+        if name.endswith("alone"):
+            for t in touches(touch):
+                print(f"[touch {name}] height {t[5]:.0f}-{t[6]:.0f}  x {t[1]:.0f}..{t[2]:.0f}  y {t[3]:.0f}..{t[4]:.0f}  {t[0] * g:.2f} g", file=sys.stderr)
         high = ", ".join(f"{k}-{k + 10} mm: {v * g:.1f} g" for k, v in sorted(where.items()) if v * g >= 0.05)
         return name, (time, sum(used.values()) * g, support, high or "none"), warn
 
