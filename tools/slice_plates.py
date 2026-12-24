@@ -16,6 +16,8 @@ JOBS = [  # name, file, density, walls, infill %, supports, brim
     ("Plate 1 with 25 % infill", P + "1_PETG_legs_and_lid.stl", PETG, 5, 25, 1, 2),
     ("Plate 2 with 3 walls, 10 % infill", P + "2_PETG_torso_and_skids.stl", PETG, 3, 10, 1, 2),
     ("Plate 3 with 2 walls, 12 % infill", P + "3_PLA_head_front_and_tray.stl", PLA, 2, 12, 1, 0),
+    ("Plate 2 without supports", P + "2_PETG_torso_and_skids.stl", PETG, 4, 15, 0, 2),
+    ("Plate 3 without supports", P + "3_PLA_head_front_and_tray.stl", PLA, 3, 20, 0, 0),
     ("Body alone", "stl_v7/torso_v7.stl", PETG, 4, 15, 1, 2),
     ("Head front alone", "stl_v7/head_front_v2_light.stl", PLA, 3, 20, 1, 0),
     ("Tray alone", "stl_v7/rear_tray_v7.stl", PLA, 3, 20, 1, 0),
@@ -70,15 +72,23 @@ machine_max_feedrate_y = 400,400
 
 
 def touches(points):
-    """Groups the places where support touches the part: grams-free list of (length mm, x, y, height)."""
-    groups = []
+    """Where does support end? Those are the places it holds up: list of [grams of filament near the tip, x, x, y, y, height, height]."""
+    layers = {}
     for x, y, z, e in points:
-        for g in groups:
-            if g[1] - 4 < x < g[2] + 4 and g[3] - 4 < y < g[4] + 4 and g[5] - 1 < z < g[6] + 1:
-                g[0] += e; g[1] = min(g[1], x); g[2] = max(g[2], x); g[3] = min(g[3], y); g[4] = max(g[4], y); g[5] = min(g[5], z); g[6] = max(g[6], z)
-                break
-        else:
-            groups.append([e, x, x, y, y, z, z])
+        layers.setdefault(round(z / 0.2), {}).setdefault((int(x // 2), int(y // 2)), 0)
+        layers[round(z / 0.2)][int(x // 2), int(y // 2)] += e
+    groups = []
+    for k in sorted(layers, reverse=True):
+        for (i, j), e in layers[k].items():
+            if any((i + a, j + b) in layers.get(k + n, {}) for n in (1, 2, 3) for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                continue
+            x, y, z = i * 2 + 1, j * 2 + 1, k * 0.2
+            for g in groups:
+                if g[1] - 5 < x < g[2] + 5 and g[3] - 5 < y < g[4] + 5 and g[5] - 3 < z < g[6] + 3:
+                    g[0] += e; g[1] = min(g[1], x); g[2] = max(g[2], x); g[3] = min(g[3], y); g[4] = max(g[4], y); g[5] = min(g[5], z); g[6] = max(g[6], z)
+                    break
+            else:
+                groups.append([e, x, x, y, y, z, z])
     return sorted(groups, key=lambda g: -g[6])
 
 
@@ -111,7 +121,7 @@ def slice_one(job):
                     used[kind] = used.get(kind, 0) + new - e
                     if kind.startswith("Support"):
                         where[int(z // 10) * 10] = where.get(int(z // 10) * 10, 0) + new - e
-                    if kind == "Support material interface":
+                    if kind.startswith("Support"):
                         touch.append((x, y, z, new - e))
                 e = new
         g = 3.14159 * 0.875 ** 2 / 1000 * density                     # grams per mm of filament
