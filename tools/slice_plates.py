@@ -1,4 +1,4 @@
-"""Slices the plates (and the old and new body, to compare) with PrusaSlicer and prints time, grams and support.
+"""Slices the plates (and some parts and settings alone, to compare) with PrusaSlicer and prints time, grams and support.
 Runs on GitHub (.github/workflows/slice.yml): python3 tools/slice_plates.py
 Settings are those of print_plates/READ_ME_FIRST.txt. Speeds are moderate, so a fast printer needs less time."""
 import os, re, subprocess, sys, tempfile
@@ -13,10 +13,12 @@ JOBS = [  # name, file, density, walls, infill %, supports, brim
     ("Plate 2: body and skids", P + "2_PETG_torso_and_skids.stl", PETG, 4, 15, 1, 2),
     ("Plate 3: head front and tray", P + "3_PLA_head_front_and_tray.stl", PLA, 3, 20, 1, 0),
     ("Plate 4: head back and bars", P + "4_PLA_head_back_and_bars.stl", PLA, 3, 20, 0, 0),
-    ("Old body v6 alone", "stl_v6/torso_v6_floor_sensor.stl", PETG, 4, 15, 1, 2),
-    ("New body v7 alone", "stl_v7/torso_v7.stl", PETG, 4, 15, 1, 2),
-    ("Old back cover alone", "stl/torso_lid.stl", PETG, 5, 40, 1, 2),
-    ("New back cover alone", "stl_v7/torso_lid_v7.stl", PETG, 5, 40, 1, 2),
+    ("Plate 1 with 25 % infill", P + "1_PETG_legs_and_lid.stl", PETG, 5, 25, 1, 2),
+    ("Plate 2 with 3 walls, 10 % infill", P + "2_PETG_torso_and_skids.stl", PETG, 3, 10, 1, 2),
+    ("Plate 3 with 2 walls, 12 % infill", P + "3_PLA_head_front_and_tray.stl", PLA, 2, 12, 1, 0),
+    ("Body alone", "stl_v7/torso_v7.stl", PETG, 4, 15, 1, 2),
+    ("Head front alone", "stl_v7/head_front_v2_light.stl", PLA, 3, 20, 1, 0),
+    ("Tray alone", "stl_v7/rear_tray_v7.stl", PLA, 3, 20, 1, 0),
 ]
 
 

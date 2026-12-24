@@ -29,6 +29,7 @@ This part is newer than everything below it. Where they differ, this part is rig
 - messages between the boards (either side): `node tools/firmware_test/link_test.js`, and `link_test.js broken` after changing the test itself
 - his decisions (`leo_brain.cc`): `node tools/firmware_test/brain_test.js`
 - balance code, harder: `node tools/firmware_test/conditions.js` with `terrain`, `robots`, `pushes`, `limits` or `body`
+- print plates: pushing them slices them online (`slice.yml`, `tools/slice_plates.py`): time, grams and support are in the log
 - body: `node tools/check_body.js` new torso, old torso, new lid (print files)
 - phrases or hand signs: `node tools/firmware_test/check_words.js`
 - faces: `node tools/face_demo/check.js`

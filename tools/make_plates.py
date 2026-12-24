@@ -19,7 +19,7 @@ PLATES = {
     "2_PETG_torso_and_skids": [
         (V7 + "torso_v7.stl", 0, 0, 0), (V6 + "get_up_skid_PRINT_2.stl", "flat 90", 117, 0),
         (V6 + "get_up_skid_PRINT_2.stl", "flat 180", 20, 169)],
-    "3_PLA_head_front_and_tray": [(V6 + "head_front_v2_touch_sensor.stl", 90, 0, 0), (V4 + "rear_tray.stl", 0, 137, 12)],
+    "3_PLA_head_front_and_tray": [(V7 + "head_front_v2_light.stl", 90, 0, 0), (V7 + "rear_tray_v7.stl", 0, 137, 12)],
     "4_PLA_head_back_and_bars": [(V6 + "head_back_cover_v2.stl", 0, 0, 0), (V6 + "head_screen_bar_PRINT_2.stl", 90, 141, 20),
                                  (V6 + "head_screen_bar_PRINT_2.stl", 90, 169, 20)],
 }

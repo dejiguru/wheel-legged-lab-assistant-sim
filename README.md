@@ -42,7 +42,7 @@ Easiest: print the four ready-made plates in `print_plates/` once each (256 x 25
 |---|---|---|
 | Torso | `stl_v7/torso_v7.stl` (lies on its front face) | 1 |
 | Torso lid | `stl_v7/torso_lid_v7.stl` (lies on its rear face; the old lid does not fit v7) | 1 |
-| Head front | `stl_v6/head_front_v2_touch_sensor.stl` | 1 |
+| Head front | `stl_v7/head_front_v2_light.stl` (same outside, thinner side walls) | 1 |
 | Head back cover | `stl_v6/head_back_cover_v2.stl` | 1 |
 | Screen bars | `stl_v6/head_screen_bars_BOTH.stl` | 1 (both are in the file) |
 | Get-up skids | `stl_v6/get_up_skids_BOTH.stl` | 1 (both are in the file) |
@@ -50,7 +50,7 @@ Easiest: print the four ready-made plates in `print_plates/` once each (256 x 25
 | Thighs | `stl/thigh_link_left.stl`, `stl/thigh_link_right.stl` | 1 each |
 | Shins | `stl/shin_motor_mount_left.stl`, `stl/shin_motor_mount_right.stl` | 1 each |
 | Tie rods | `stl_v6/tie_rods_BOTH.stl` | 1 (both are in the file) |
-| Rear tray | `stl/rear_tray.stl` | 1 |
+| Rear tray | `stl_v7/rear_tray_v7.stl` (same bolts, 35 % less plastic) | 1 |
 | Clip test | `stl_v6/clip_test.stl` | 1, print this first |
 
 `tools/make_pairs.py` makes the "BOTH" files from the single parts; run it again if one of those parts changes. The other files in `stl/` and everything in `cad/` belong to the older v4 body.

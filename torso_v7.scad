@@ -13,7 +13,14 @@ BM = [[44,64],[59,49],[65,32],[65,-30],[58,-52],[47,-64]];   // main body, x = -
 BR = [[41,57],[53,45],[57,28],[57,-28],[52,-47],[43,-57]];   // rear face, x = -56
 
 module v6_outer()  hull() { hs(BF, 55.9, 56);        hs(BM, -42, 47);      hs(BR, -56, -55.9); }
-module v6_cavity() hull() { hs(BF, 52.9, 53, wall);  hs(BM, -41, 45.5, wall); hs(BR, -53, -52.9, wall); }
+module v6_cavity() {
+    hull() { hs(BF, 52.9, 53, wall);  hs(BM, -41, 45.5, wall); hs(BR, -53, -52.9, wall); }
+    // upper side walls: 2 mm instead of 3, no screws there. The slanted end needs no support
+    intersection() {
+        hull() { hs(BM, -13, 42, 2); hs(BM, -15, 43.5, wall); }
+        for (s = [-1, 1]) translate([-20, s*57 - 13, 12]) cube([70, 26, 47]);
+    }
+}
 module torso_cavity() v6_cavity();
 
 // rear opening follows the new rear outline; the service deck on top is unchanged
@@ -31,8 +38,11 @@ module torso_hatch_volume(clr=0.0) {
 module v7_oct(w, h, c) polygon([[-w+c,h],[w-c,h],[w,h-c],[w,-h+c],[w-c,-h],[-w+c,-h],[-w,-h+c],[-w,h-c]]);
 module v7_front(depth) translate([front_x - depth, 0, 0]) rotate([90, 0, 90]) linear_extrude(height=depth + 1) children();
 
+// engraved line with slanted sides: prints on the bed without support inside
+module v7_engrave() for (i = [0:2]) v7_front(0.4 + 0.3*i) offset(delta=-0.3*i) children();
+
 module v6_front_grooves() {
-    v7_front(1.0) {
+    v7_engrave() {
         for (s = [-1, 1]) {
             line2([[s*28,50],[s*35,50],[s*45,40],[s*50.5,26],[s*50.5,0],[s*44,-10],[s*44,-36],[s*36,-49]], 2.0);
             line2([[s*17.5,18],[s*31,18],[s*38,11],[s*38,-8],[s*29,-17]], 1.8);
@@ -47,9 +57,9 @@ module v6_front_grooves() {
 
 // side armour over the servo, cut like the cheek plates. Stays inside |Y| = 74, as before
 module v7_armour() hull() {
-    xz(56, 65)     polygon([[46,-16],[34,-4],[-12,-4],[-27,-19],[-27,-48],[-19,-56],[36,-56],[46,-48]]);
+    xz(56, 65)     polygon([[44,-18],[32,-4],[-12,-4],[-27,-19],[-27,-48],[-19,-56],[34,-56],[44,-46]]);
     xz(73.9, 74)   polygon([[36,-20],[29,-10],[-10,-10],[-22,-21],[-22,-46],[-16,-52],[30,-52],[36,-46]]);
-    translate([50, 54, -48]) cube([0.2, 7.5, 28]);
+    translate([50, 50, -41]) cube([0.2, 7, 20]);       // starts inside the bevel, so nothing hangs
 }
 // swept-back shoulder fin, the small brother of the antenna fins
 module v7_fin() hull() {
@@ -69,7 +79,7 @@ module torso() {
                     hull() {
                         translate([tie_anchor_x, torso_w/2 - 2, tie_anchor_z - 36]) rotate([90, 22.5, 0]) cylinder(d=22/cos(22.5), h=12, center=true, $fn=8);
                         translate([tie_anchor_x, tie_y - 6, tie_anchor_z - 36]) rotate([90, 22.5, 0]) cylinder(d=16/cos(22.5), h=5, center=true, $fn=8);
-                        translate([tie_anchor_x + 14, torso_w/2 - 2, tie_anchor_z - 36]) rotate([90, 0, 0]) cylinder(d=14, h=2, center=true);
+                        translate([front_x - 0.2, 56, tie_anchor_z - 36 - 6]) cube([0.2, 15, 14]);   // toe: starts on the print bed
                     }
                     translate([tie_anchor_x, 70, 0]) cube([52, 60, torso_h], center=true);
                 }
@@ -89,11 +99,18 @@ module torso() {
             color("#262D35") for (sy = [-40, 40]) {
                 hull() {
                     translate([-36, sy, torso_h/2 - 4]) cube([28, 14, 8], center=true);
+                    translate([-9, sy - 5, 58]) cube([0.2, 9.5, 3.8]);          // ramps: without them each small edge needs a tower of support
                     translate([-68, sy, torso_h/2 + 2]) cube([48, 14, 4], center=true);
                 }
-                translate([-62, sy, torso_h/2 + 5.0]) cube([8.0, 4.0, 2.0], center=true);
+                hull() {
+                    translate([-66, sy - 2, 67]) cube([6.1, 4, 3]);
+                    translate([-58.2, sy - 2, 67]) cube([0.2, 4, 0.9]);
+                }
                 translate([-82, sy, 62.0]) cylinder(d=12.0, h=4.0, center=true);
-                translate([-42, sy, 66.0]) cylinder(d=12.0, h=4.0, center=true);
+                hull() {
+                    translate([-42, sy, 66.0]) cylinder(d=12.0, h=4.0, center=true);
+                    translate([-29, sy - 4, 64]) cube([0.2, 8, 1.2]);
+                }
                 translate([0, sy, 0]) rotate([90, 0, 0]) linear_extrude(height=4.0, center=true)
                     polygon([[-48, 57.2], [-48, 64], [-86, 64]]);
             }
@@ -156,8 +173,12 @@ module v7_inside() {
         translate([49.5, vy, -34]) rotate([0, 90, 0]) cylinder(d=2.7, h=5.3);
     }
     color("#4A5664") v6_floor_mount();
-    color("#262D35") v6_lipo_deck();
-    color("#262D35") v6_shelf();
+    // battery deck with diamond openings, shelf 2.4 mm instead of 3 (taken from below)
+    color("#262D35") difference() {
+        v6_lipo_deck();
+        for (s = [-1, 1]) for (y = [30, 47]) translate([26, s*y, -25]) linear_extrude(height=2.9) polygon([[-11,0],[0,-7],[11,0],[0,7]]);
+    }
+    color("#262D35") difference() { v6_shelf(); translate([-60, -80, 4]) cube([108, 160, 2.1]); }
 }
 
 module torso_lid() {
@@ -203,6 +224,40 @@ module torso_lid() {
     }
 }
 
+// Tray v7: outside, bolts and pockets of the old one; edges 3 mm instead of 7.5, floor with hexagon openings
+module rear_tray() color("#262D35") difference() {
+    union() {
+        difference() {
+            chamfer_body(tray_d, tray_w, tray_lip_h, r=14, taper=0.92);
+            intersection() {
+                chamfer_body(tray_d - 6, tray_w - 6, tray_lip_h + 0.02, r=11, taper=0.92);
+                translate([0, 0, 13]) cube([200, 200, 40], center=true);
+            }
+            for (side = [-1, 1]) for (sx = [-24, 0, 24]) translate([sx, side*(tray_w/2 - 2), 3]) rrect(16, 16, 6, r=2.5);
+            for (q = [-5:5]) for (r = [-4:4]) {
+                x = r*13.5; y = q*15.6 + (r % 2 == 0 ? 0 : 7.8);
+                if (abs(x) < 40 && abs(y) < 57 && min([for (tx = [-23, 17]) for (ty = [-40, 40]) norm([x - tx, y - ty])]) > 14 && norm([x + 3, abs(y) - 40]) > 12)
+                    translate([x, y, -12]) cylinder(d=13, h=6, $fn=6);
+            }
+        }
+        intersection() {
+            chamfer_body(tray_d, tray_w, tray_lip_h, r=14, taper=0.92);
+            union() {
+                for (ry = [-20, 20]) translate([0, ry, -8.5]) cube([100, 3, 9 - 0], center=true);
+                for (rx = [-33, -3, 27]) translate([rx, 0, -8.5]) cube([3, 134, 9], center=true);
+            }
+        }
+        for (tx = [-23, 17]) for (ty = [-40, 40]) translate([tx, ty, -tray_lip_h/2 + tray_floor_t + tray_boss_h/2]) cylinder(d=11, h=tray_boss_h, center=true);
+        for (ty = [-40, 40]) translate([-3, ty, -tray_lip_h/2 + tray_floor_t + 1.0]) cube([12, 8, 2], center=true);
+    }
+    for (ty = [-40, 40]) translate([-3, ty, -tray_lip_h/2 + 1.0]) cube([8.6, 4.6, 2.5], center=true);
+    for (tx = [-23, 17]) for (ty = [-40, 40]) {
+        translate([tx, ty, -tray_lip_h/2 + 2.5]) cylinder(d=3.4, h=8.0, center=true);
+        translate([tx, ty, -tray_lip_h/2 + 4.0]) cylinder(d=6.2, h=3.0, center=true);
+    }
+}
+
+if (v7_part == "tray")  rear_tray();
 if (v7_part == "torso") torso();
 if (v7_part == "lid")   torso_lid();
 if (v7_part == "view") {

@@ -22,7 +22,14 @@ module hs(h, x0, x1, d=0) translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extru
 function sec(x) = let(k = (-14 - x)/(-14 - h_back)) [for (i = [0:len(HP)-1]) HP[i] + k*(HQ[i] - HP[i])];
 module slice(x, d) hs(sec(x), x, x + 0.02, d);
 module h_outer() hull() { hs(HP, 43.9, 44, 5); hs(HP, -14, 39); hs(HQ, h_back, h_back + 0.1); }
-module h_inner() hull() { hs(HP, -14, 38, 3); slice(h_back + 3, 3); }
+module h_inner() {
+    hull() { hs(HP, -14, 38, 3); slice(h_back + 3, 3); }
+    // side walls behind the cheeks: 2 mm instead of 3, no screws there; slanted end, no support
+    intersection() {
+        hull() { hs(HP, -8, 36, 2); hs(HP, -10, 37.5, 3); }
+        for (s = [-1, 1]) translate([-20, s*55 - 15, -38]) cube([70, 30, 70]);
+    }
+}
 module line2(pts, w) for (i = [0:len(pts)-2]) hull() { translate(pts[i]) circle(d=w, $fn=8); translate(pts[i+1]) circle(d=w, $fn=8); }
 module xz(y0, y1) translate([0, y1, 0]) rotate([90, 0, 0]) linear_extrude(height=y1 - y0) children();
 module face(depth) translate([44 - depth, 0, 0]) rotate([90, 0, 90]) linear_extrude(height=depth + 1) children();
