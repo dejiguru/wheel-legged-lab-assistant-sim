@@ -34,16 +34,27 @@ inline float legHeight(float crouch) {        // wheel axle to hip, mm
   const float shin = atan2f(a / d * vx + h / d * vz, -(a / d * vz - h / d * vx));
   return 105 * cosf(c) + 115 * cosf(shin);
 }
-inline float crouchFor(float height) {        // the other way round, by halving
-  float lo = LEG_TALL, hi = LEG_LOW;
-  for (int i = 0; i < 14; i++) { const float mid = (lo + hi) / 2; if (legHeight(mid) > height) lo = mid; else hi = mid; }
-  return (lo + hi) / 2;
+static const float TALL_MM = legHeight(LEG_TALL), LOW_MM = legHeight(LEG_LOW);
+// The other way round. A straight line between the ends is nearly right; each round draws a shorter one.
+// This runs three times in every balance step, so it must be quick (halving needed 14 rounds).
+inline float crouchFor(float height) {
+  if (height >= TALL_MM) return LEG_TALL;
+  if (height <= LOW_MM) return LEG_LOW;
+  float lo = LEG_TALL, hi = LEG_LOW, hLo = TALL_MM, hHi = LOW_MM, mid = lo;
+  for (int i = 0; i < 4; i++) {
+    mid = lo + (hLo - height) / (hLo - hHi) * (hi - lo);
+    const float h = legHeight(mid);
+    if (fabsf(h - height) < 0.005f) return mid;
+    if (h > height) { lo = mid; hLo = h; } else { hi = mid; hHi = h; }
+  }
+  return mid;
 }
 
 inline float balanceNet(float tilt, float rate, float pos, float speed, float share) {      // answer in % of motor power
   const float in[5] = {tilt, rate, pos, speed, share};
-  float a[24], b[24], y = NN_B2[0];
-  for (int c = 0; c < 24; c++) { float t = NN_B0[c]; for (int r = 0; r < 5; r++) t += (in[r] - NN_OFFSET[r]) / NN_SCALE[r] * NN_W0[r][c]; a[c] = tanhf(t); }
+  float x[5], a[24], b[24], y = NN_B2[0];
+  for (int r = 0; r < 5; r++) x[r] = (in[r] - NN_OFFSET[r]) / NN_SCALE[r];      // once, not once per neuron: dividing is slow
+  for (int c = 0; c < 24; c++) { float t = NN_B0[c]; for (int r = 0; r < 5; r++) t += x[r] * NN_W0[r][c]; a[c] = tanhf(t); }
   for (int c = 0; c < 24; c++) { float t = NN_B1[c]; for (int r = 0; r < 24; r++) t += a[r] * NN_W1[r][c]; b[c] = tanhf(t); }
   for (int r = 0; r < 24; r++) y += b[r] * NN_W2[r][0];
   return 100 * y;
@@ -107,7 +118,7 @@ class LeoControl {
 
     float u = 0;
     if (state == REST) {                                                      // waits until somebody holds it upright and still
-      stillT_ = fabsf(tilt) < 3 && fabsf(leanRate) < 6 && enabled ? stillT_ + DT : 0;
+      stillT_ = fabsf(tilt) < 6 && fabsf(leanRate) < 6 && enabled ? stillT_ + DT : 0;
       if (stillT_ > 1) { takeOver(x); event = EV_BALANCING; }
     } else if (state == BALANCING) {
       u = balance(lean, leanRate, x, volts);
@@ -216,11 +227,10 @@ class LeoControl {
     const bool levelling = level && state == BALANCING;
     const float bank = levelling ? turn.bankDeg(speed) * RAD : 0, big = swayDeg * RAD, w = 6.2831853f / 1.6f;      // one sway in 1.6 s
     const float seenLean = bank + sway_ * big * sinf(w * fmaxf(0, swayT_ - 0.012f)), lean = bank + sway_ * big * sinf(w * swayT_);
-    const float tall = legHeight(LEG_TALL), low = legHeight(LEG_LOW);
-    if (levelling) diff_ = limit(diff_ - levelGain * TRACK_MM * sinf(roll * RAD - seenLean) * DT, tall - low);
+    if (levelling) diff_ = limit(diff_ - levelGain * TRACK_MM * sinf(roll * RAD - seenLean) * DT, TALL_MM - LOW_MM);
     else diff_ -= limit(diff_, 60 * DT);
     const float half = (diff_ + TRACK_MM * tanf(lean)) / 2, need = fmaxf(fabsf(half), sway_ * TRACK_MM * tanf(big) / 2 + fabsf(diff_) / 2);
-    const float mid = fmaxf(low + need, fminf(tall - need, legHeight(leg_)));
+    const float mid = fmaxf(LOW_MM + need, fminf(TALL_MM - need, legHeight(leg_)));
     legL += limit(crouchFor(mid + half) - legL, 120 * DT);
     legR += limit(crouchFor(mid - half) - legR, 120 * DT);
     crouch = crouchFor((legHeight(legL) + legHeight(legR)) / 2);

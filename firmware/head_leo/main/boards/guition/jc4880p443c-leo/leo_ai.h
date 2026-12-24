@@ -17,6 +17,7 @@ struct AiSeen {
     float x = 0;                 // -1 his left .. 1 his right (middle of the box)
     float y = 0;                 // -1 down .. 1 up
     float size = 0;              // height of the box as a share of the picture height, 0..1
+    float width = 0;             // width of the box as a share of the picture width, 0..1
     std::string label;           // Owner: "owner" or "guest". Hand: "five", "like" ... Objects: "chair, bottle"
 };
 // Looks at one picture. Runs in the AI task, never in the balance or the sound task.
@@ -44,5 +45,5 @@ void AiInstallModels();                                  // leo_ai_models.cc: th
 // fallen or driven by hand / standing, looks at people / follows or looks for a person / any other move
 enum class EyesJob { Nothing, Meet, Track, Busy };
 EyesJob BrainEyesJob();
-void BrainSeesPerson(bool seen, float x, float size);
+void BrainSeesPerson(bool seen, float x, float width);
 void BrainDo(const std::string& action, const std::string& why);      // why: the line shown under his eyes

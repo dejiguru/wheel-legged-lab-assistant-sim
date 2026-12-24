@@ -9,6 +9,7 @@
 #include <freertos/task.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -28,16 +29,20 @@ std::vector<std::function<void(const std::string&)>> listeners;
 // text is what follows "TELEM ": words like key=value
 void ReadTelemetry(char* text) {
     BodyState b;
-    bool has_state = false;
+    int known = 0;
     char* rest = nullptr;
     for (char* word = strtok_r(text, " ", &rest); word != nullptr; word = strtok_r(nullptr, " ", &rest)) {
         char* equals = strchr(word, '=');
         if (equals == nullptr) {
-            continue;
+            return;   // a damaged line
         }
         *equals = '\0';
-        const float v = strtof(equals + 1, nullptr);
-        if (strcmp(word, "state") == 0) { b.state = static_cast<int>(v); has_state = true; }
+        char* end = nullptr;
+        const float v = strtof(equals + 1, &end);
+        if (equals[1] == '\0' || *end != '\0' || !std::isfinite(v)) {
+            return;
+        }
+        if (strcmp(word, "state") == 0) b.state = static_cast<int>(v);
         else if (strcmp(word, "lean") == 0) b.lean = v;
         else if (strcmp(word, "roll") == 0) b.roll = v;
         else if (strcmp(word, "yaw") == 0) b.yaw = v;         // turn rate, degrees per second
@@ -52,9 +57,12 @@ void ReadTelemetry(char* text) {
         else if (strcmp(word, "slope") == 0) b.slope = v;
         else if (strcmp(word, "load") == 0) b.load = v;
         else if (strcmp(word, "enabled") == 0) b.enabled = v != 0;
+        else if (strcmp(word, "blind") == 0) b.blind = v != 0;
+        else continue;
+        known++;
     }
-    if (!has_state) {
-        return;   // a damaged line
+    if (known < 16) {
+        return;   // letters were lost: better the old numbers than half of the new ones
     }
     b.us = esp_timer_get_time();
     std::lock_guard<std::mutex> guard(lock);
@@ -131,7 +139,8 @@ void LinkSend(const std::string& line) {
         return;
     }
     // one write for the whole line, so lines from two tasks cannot mix
-    const std::string out = line + "\n";
+    // the first \n ends a half line, if there was one: a STOP must never be glued to it
+    const std::string out = "\n" + line + "\n";
     uart_write_bytes(kPort, out.data(), out.size());
 }
 

@@ -1028,6 +1028,11 @@ bool LeoDisplay::SetEmotion(const char* emotion) {
 }
 
 void LeoDisplay::SetChatMessage(const char* role, const char* content) {
+    // Xiaozhi sends "% tool name..." when he uses a tool. That is not something he says: he looks thoughtful instead.
+    if (role != nullptr && content != nullptr && strcmp(role, "assistant") == 0 && strncmp(content, "% ", 2) == 0) {
+        SetEmotion("thinking");
+        return;
+    }
     LcdDisplay::SetChatMessage(role, content);
     if (role == nullptr || content == nullptr) return;
     const DeviceState device = Application::GetInstance().GetDeviceState();

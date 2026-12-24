@@ -40,7 +40,7 @@ GPIO 34, 35, 36 and 39 have no internal pull-up: add 10k to 3.3 V if the encoder
 
 ## The serial line
 
-115200 baud, 8N1, plain text, one command per line, ends with `\n`. Capital letters. Numbers with a point. The main board ignores what it does not know.
+115200 baud, 8N1, plain text, one command per line, ends with `\n`. Capital letters. Numbers with a point. The main board ignores what it does not know, and a number with other letters stuck to it. The head ignores a TELEM line unless all 16 numbers are there. The head's lines and the EVENT lines also start with `\n`, so half a line before them cannot swallow them.
 
 ### Head to main board
 
@@ -64,9 +64,9 @@ GPIO 34, 35, 36 and 39 have no internal pull-up: add 10k to 3.3 V if the encoder
 
 Ten times a second:
 
-`TELEM state=1 lean=0.4 roll=0.1 yaw=0.0 speed=0.00 batt=11.4 front=8190 floor=260 ahead=0 drop=0 low=0 crouch=40 slope=0 load=0 enabled=1`
+`TELEM state=1 lean=0.4 roll=0.1 yaw=0.0 speed=0.00 batt=11.4 front=8190 floor=260 ahead=0 drop=0 low=0 crouch=40 slope=0 load=0 enabled=1 blind=0`
 
-`state`: 0 resting (motors off), 1 balancing, 2 fallen, 3 getting up. `ahead`, `drop`, `low`: 1 = he refuses to drive forward because of that. `front`, `floor`: mm, 8190 = nothing in reach, 0 = that laser is not working. `batt`: volts, 0 = no battery wire.
+`state`: 0 resting (motors off), 1 balancing, 2 fallen, 3 getting up. `ahead`, `drop`, `low`: 1 = he refuses to drive forward because of that. `blind`: 1 = he refuses because a laser gives no answer. `front`, `floor`: mm, 8190 = nothing in reach, 0 = that laser is not working. `batt`: volts, 0 = no battery wire.
 
 At the moment it happens:
 
@@ -75,6 +75,10 @@ At the moment it happens:
 After `EVENT LIFTED` (picked up) or `EVENT STALL` (a wheel is stuck) the motors stay off until the head sends `ON`, so he never starts by himself in somebody's hands. After `ON` he starts when he is held upright and still for one second.
 
 `DIST` and `TURNBY` are ignored while he is not balancing: no `EVENT DONE` comes then.
+
+After a fall `state` stays 2 until `GETUP` works or `ON` comes, also when somebody picks him up. The head looks at `lean`: under 35 degrees he is being held, so it does not send `GETUP`.
+
+Test of this page with the real code of both boards: `node tools/firmware_test/link_test.js`.
 
 ## Who is in charge
 

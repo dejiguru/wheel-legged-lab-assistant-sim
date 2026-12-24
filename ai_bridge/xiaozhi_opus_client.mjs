@@ -546,8 +546,8 @@ export class PersistentXiaozhiSession {
                       }, 15000);
                     }
                     this.onEvent({ type: "xz_status", status: "connected", sessionId: this.sid });
-                    // Give MCP tools/list up to 1200ms to finish before declaring ready
-                    setTimeout(() => done(null), 1200);
+                    // Give MCP tools/list up to 3000ms to finish before declaring ready
+                    setTimeout(() => done(null), 3000);
                   } else if (j.type === "mcp" && j.payload) {
                     const { id, method, params } = j.payload;
                     if (method === "initialize") {

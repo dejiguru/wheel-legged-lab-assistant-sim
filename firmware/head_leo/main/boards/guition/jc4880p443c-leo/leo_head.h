@@ -14,6 +14,7 @@ struct BodyState {                      // the last TELEM line
   float lean = 0, roll = 0, yaw = 0, speed = 0, batt = 0, crouch = 40, slope = 0, load = 0;
   int front = 8190, floor = 0;          // mm
   bool ahead = false, drop = false, low = false, enabled = false;
+  bool blind = false;                   // he does not drive forward because a laser gives no answer
 };
 void LinkStart();
 void LinkSend(const std::string& line);                          // without the newline; from any task

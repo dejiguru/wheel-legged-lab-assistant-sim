@@ -43,7 +43,7 @@ inline void handleLine(char *line) {
     *space = 0;                                       // line is now just the word
     char *end;
     v = strtof(space + 1, &end);
-    has = end != space + 1 && isfinite(v);
+    has = end != space + 1 && *end == 0 && isfinite(v);      // letters after the number: a damaged line
   }
   auto is = [line](const char *word) { return strcmp(line, word) == 0; };
 
@@ -85,9 +85,9 @@ inline void sendTelemetry() {
   char text[240];
   const int n = snprintf(text, sizeof(text),
     "TELEM state=%d lean=%.1f roll=%.1f yaw=%.1f speed=%.2f batt=%.1f front=%d floor=%d ahead=%d drop=%d low=%d "
-    "crouch=%.0f slope=%.0f load=%.0f enabled=%d\n",
+    "crouch=%.0f slope=%.0f load=%.0f enabled=%d blind=%d\n",
     l.state, l.lean, l.roll, l.yaw, l.speed, l.volts, (int)l.front, (int)l.floor, (int)l.ahead, (int)l.drop, (int)l.low,
-    l.crouch, l.slope, l.load, (int)l.enabled);
+    l.crouch, l.slope, l.load, (int)l.enabled, (int)l.blind);
   if (n > 0 && n < (int)sizeof(text)) Serial2.write((const uint8_t *)text, n);
 }
 
@@ -98,7 +98,7 @@ inline void headLoop() {
 
   HeadEvent e;
   while (eventQueue && xQueueReceive(eventQueue, &e, 0) == pdTRUE) {
-    Serial2.printf("EVENT %s\n", EVENT_NAME[e]);
+    Serial2.printf("\nEVENT %s\n", EVENT_NAME[e]);      // the first \n ends a half line, if there was one
     Serial.printf("EVENT %s\n", EVENT_NAME[e]);
   }
 

@@ -1,6 +1,7 @@
 // Shared by the stance scripts: runs the balance physics of tools/viewer_3d/physics.js on constant slopes and measures a stance.
 const fs = require('fs'), path = require('path'), V = path.join(__dirname, '..', 'viewer_3d');
 const { BalanceSim, Ground, legHeight } = require(path.join(V, 'physics.js')), DATA = JSON.parse(fs.readFileSync(path.join(V, 'robot_data.json')));
+if (process.env.LEO_WHEEL) DATA.robot.wheel_radius = +process.env.LEO_WHEEL;      // another wheel, m (conditions.js body)
 const DEG = Math.PI / 180, R = DATA.robot.wheel_radius, grounds = {};
 const bump = x => 0.0016 * Math.sin(x * 29) + 0.0012 * Math.sin(x * 61 + 1) + 0.0008 * Math.sin(x * 97 + 2);
 // slope in deg, positive = uphill for a robot that drives forward; rough 0..1 scales bumps of a few mm

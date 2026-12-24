@@ -43,7 +43,7 @@ int64_t s_owner_us = 0;                          // when the owner was last reco
 
 void Use(AiSlot slot, const AiSeen& seen) {
     if (slot == AiSlot::Person) {
-        BrainSeesPerson(seen.found, seen.x, seen.size);
+        BrainSeesPerson(seen.found, seen.x, seen.width);
     } else if (slot == AiSlot::Face) {
         FaceLook(seen.found ? seen.x : 0, seen.found ? seen.y : 0);           // his eyes follow your face
     } else if (slot == AiSlot::Owner) {
@@ -58,6 +58,7 @@ void Use(AiSlot slot, const AiSeen& seen) {
 void AiTask(void*) {
     int64_t next[kAiSlots] = {};
     int64_t face_ms = -kFaceFreshMs, someone_ms = 0;     // when a face / anybody was last seen
+    int64_t used[kAiSlots] = {};         // the picture each model saw last
     bool camera = false;
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -90,6 +91,11 @@ void AiTask(void*) {
         if (!model) continue;
         const auto picture = CameraLatest();
         if (!picture || esp_timer_get_time() - picture->us > 500000) continue;
+        if (picture->us == used[pick]) {         // the same picture again tells nothing new: wait for the next one
+            next[pick] = now;
+            continue;
+        }
+        used[pick] = picture->us;
         const AiSeen seen = model(*picture);
         if (seen.found) {
             someone_ms = now;

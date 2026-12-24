@@ -21,10 +21,14 @@ This part is newer than everything below it. Where they differ, this part is rig
 | `firmware/base_esp32_balance/leo_control.h`, `leo_sense.h`, `turn_control.h`, `stance_net.h`, `nn_weights_333rpm.h` | Balance, both neural networks, falling and getting up. No hardware calls, so the simulation runs these same files |
 | `firmware/base_esp32_balance/base_esp32_balance.ino`, `config.h`, `settings.h`, `head_link.h`, `tuner.h`, `tuner_page.h` | Hardware, settings, serial line, phone tuning page |
 | `firmware/head_leo/` | The head, as a board folder for Xiaozhi. `leo_head.h` and `leo_ai.h` are the shared interfaces, `leo_brain.cc` decides, `leo_words.cc` holds the offline phrases and hand signs, `leo_ai_models.cc` is where AI models get loaded |
+| `ai_bridge/leo_server.mjs`, `leo_app.html`, `start_leo.bat` | Talk with LEO in the browser through Xiaozhi. Reads his tools, camera texts and face from the head code, so change them there. `bridge_server.mjs`, `xiaozhi_opus_client.mjs` and `titan_web_app.html` are the old version |
 | `firmware/base_esp32_balance/uart_cmd_parser.h`, `firmware/head_xiaozhi_mcp/` | Old drafts, not used |
 
 **After a change, run**
 - balance headers: `node tools/firmware_test/run.js` (all must pass)
+- messages between the boards (either side): `node tools/firmware_test/link_test.js`, and `link_test.js broken` after changing the test itself
+- his decisions (`leo_brain.cc`): `node tools/firmware_test/brain_test.js`
+- balance code, harder: `node tools/firmware_test/conditions.js` with `terrain`, `robots`, `pushes`, `limits` or `body`
 - phrases or hand signs: `node tools/firmware_test/check_words.js`
 - faces: `node tools/face_demo/check.js`
 - pages: `tuner_demo.js` and `tools/manual_demo/server.js` show them with a simulated robot
@@ -34,6 +38,9 @@ This part is newer than everything below it. Where they differ, this part is rig
 - He stops for the lasers in every mode, manual too. No laser looks back, so reverse stays slow.
 - The two 5 V supplies are never joined. GPIO 35 of the head is never used.
 - No temperature readings anywhere: the owner does not want them.
+- Xiaozhi allows one line per device: never run two servers (or a server and a test script) on the bound test device, they throw each other out.
+- One brain: the chat model owns the talk and calls `self.camera.take_photo` as his own eyes (text in `prepare.py`, question in `leo_camera.cc`). Do not send pictures around the chat. Xiaozhi decides when the user has finished speaking (listen mode "auto").
+- The `coco_detect` object model is off: its file would go on an SD card and no code opens the card. Nothing uses it.
 - The repo is public: no device numbers, keys, Wi-Fi passwords or photos. Ask before every push.
 - The owner often dictates by voice and likes short, simple explanations. Mobile data is limited: ask before large downloads.
 

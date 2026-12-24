@@ -28,6 +28,9 @@ Check that everything arrived:
 
 ```
 node tools/firmware_test/run.js
+node tools/firmware_test/link_test.js
+node tools/firmware_test/brain_test.js
+node tools/firmware_test/conditions.js terrain
 node tools/firmware_test/check_words.js
 ```
 

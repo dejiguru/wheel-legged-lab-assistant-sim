@@ -37,6 +37,10 @@ constexpr int64_t kEveryUs = 66000;             // at most 15 pictures a second
 constexpr int64_t kRestAfterUs = 2000000;       // keep the sensor on a moment after the last user
 constexpr size_t kJpegMax = 160 * 1024;
 constexpr int kBuffers = 2;
+// Put before every question to Xiaozhi's picture model, so the chat model gets short, plain facts.
+constexpr char kEyes[] =
+    "You are the eyes of LEO, a small robot. Look at his camera picture and report only what helps answer this, "
+    "in plain English, in at most two short sentences. If you cannot tell, say so. Question: ";
 constexpr int kSettleFrames = 10;               // thrown away after waking, while brightness settles
 
 // How the camera sits in the head. Change here if the picture is upside down or mirrored.
@@ -408,7 +412,7 @@ std::expected<std::string, std::string> LeoCamera::Explain(const std::string& qu
     std::string body;
     body += "--" + boundary + "\r\n";
     body += "Content-Disposition: form-data; name=\"question\"\r\n\r\n";
-    body += question + "\r\n";
+    body += kEyes + question + "\r\n";
     body += "--" + boundary + "\r\n";
     body += "Content-Disposition: form-data; name=\"file\"; filename=\"camera.jpg\"\r\n";
     body += "Content-Type: image/jpeg\r\n\r\n";

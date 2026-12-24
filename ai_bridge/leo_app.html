@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEO</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #f2ebdd; font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: minmax(230px, 330px) 1fr; gap: 28px; }
+  #face { width: 100%; aspect-ratio: 480/800; background: #000; border: 1px solid #2a2a30; border-radius: 26px; display: block; touch-action: none; }
+  #state { text-align: center; margin: 12px 0 0; min-height: 1.5em; color: #ffb52e; font-size: 20px; }
+  #state.listening { color: #7ed957; font-weight: 650; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: .04em; }
+  h1 + p { margin: 2px 0 18px; color: #a59f93; }
+  button { font: inherit; color: inherit; background: #1d1d22; border: 1px solid #35353d; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+  button:hover { background: #28282f; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #ffb52e; outline-offset: 2px; }
+  #talk { background: #ffb52e; border-color: #ffb52e; color: #1a0d02; font-weight: 650; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  #level { height: 5px; background: #1d1d22; border-radius: 3px; overflow: hidden; margin-bottom: 14px; }
+  #level i { display: block; height: 100%; width: 0; background: #7ed957; }
+  form { display: flex; gap: 10px; margin-bottom: 14px; }
+  form input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #151519; border: 1px solid #35353d; border-radius: 10px; padding: 10px 14px; }
+  #said { height: 300px; overflow-y: auto; border: 1px solid #2a2a30; border-radius: 12px; padding: 12px 16px; }
+  #said p { margin: 0 0 8px; overflow-wrap: anywhere; }
+  #said .you { color: #8fd3ff; }
+  #said .small { color: #a59f93; font-size: 13px; font-family: ui-monospace, Consolas, monospace; }
+  select { font: inherit; color: inherit; background: #151519; border: 1px solid #35353d; border-radius: 8px; padding: 6px; max-width: 100%; }
+  .low { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; margin-top: 16px; }
+  video { width: 200px; border-radius: 10px; background: #151519; }
+  .low label { display: block; color: #a59f93; font-size: 14px; margin-bottom: 8px; }
+  .low input { width: 220px; display: block; accent-color: #ffb52e; }
+  [hidden] { display: none !important; }
+  @media (max-width: 720px) { main { grid-template-columns: 1fr; } #face { max-width: 170px; margin: 0 auto; } }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <canvas id="face" width="480" height="800" aria-label="LEO's face"></canvas>
+    <p id="state" role="status">Connecting</p>
+  </div>
+  <div>
+    <h1>LEO</h1>
+    <p>By Adedeji Techs. The browser version of his head.</p>
+    <div class="row">
+      <button id="talk">Start talking</button>
+      <button id="hush">Stop his answer</button>
+      <button id="cam">Camera on</button>
+      <button id="screen">Show him my screen</button>
+    </div>
+    <div id="level" title="Microphone"><i></i></div>
+    <p hidden><label>Microphone <select id="mics"></select></label></p>
+    <form id="form"><input id="text" autocomplete="off" aria-label="Type to LEO" placeholder="Or type to him"><button>Send</button></form>
+    <div id="said"></div>
+    <div class="low">
+      <video id="vid" autoplay playsinline muted hidden></video>
+      <div>
+        <label>Front laser: <b id="frontN">840</b> mm<input id="front" type="range" min="50" max="2000" value="840"></label>
+        <label>Battery: <b id="batteryN">11.4</b> V<input id="battery" type="range" min="9.6" max="12.6" step="0.1" value="11.4"></label>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const g2d = $('face').getContext('2d');
+/*FACE*/
+setInterval(() => { g2d.fillStyle = '#000'; g2d.fillRect(0, 0, 480, 800); animate(performance.now()); }, 40);
+$('face').onpointermove = (e) => { const r = $('face').getBoundingClientRect(); finger = { x: (e.clientX - r.left) * 480 / r.width, y: (e.clientY - r.top) * 800 / r.height }; };
+$('face').onpointerleave = () => { finger = null; };
+
+function jot(cls, words) {
+  const p = document.createElement('p'); p.className = cls; p.textContent = words;
+  $('said').append(p); $('said').scrollTop = 1e9;
+  while ($('said').children.length > 200) $('said').firstChild.remove();
+  return p;
+}
+
+// ---- what he is doing: off, connecting, listening, thinking, speaking
+let on = false, doing = 'off', movedAt = 0, lastLoud = 0, answered = true;
+const WORDS = { off: 'Press Start talking', connecting: 'Wait', listening: 'Talk now, I am listening', thinking: 'Wait, I am thinking', speaking: 'Wait, I am speaking' };
+function go(what, words) {
+  doing = what; movedAt = performance.now();
+  listening = what === 'listening';
+  if (what !== 'speaking') speaking = false;
+  if (what === 'thinking') faceSet('thinking', 25000);
+  else if (feel === find('thinking') || timed === find('thinking')) timedUntil = 0;
+  $('state').textContent = words || WORDS[what]; $('state').className = what;
+}
+
+// ---- the line to leo_server.mjs, opened again by itself when it drops
+let ws = null;
+const send = (m) => { if (ws?.readyState === 1) ws.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); };
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`); ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { send({ type: 'sound', opus: OPUS }); sendBody(); if (on) listenAgain(); else go('off'); };
+  ws.onclose = () => { stopSound(); go(on ? 'connecting' : 'off', 'The server is not running'); setTimeout(connect, 1500); };
+  ws.onmessage = (e) => { movedAt = performance.now(); if (typeof e.data === 'string') message(JSON.parse(e.data)); else play(e.data); };
+}
+function listenAgain() { if (!on) return go('off'); go('connecting', 'Wait, getting ready'); send({ type: 'listen' }); }
+
+function message(m) {
+  if (m.type === 'line') {
+    if (m.state === 'open' && !on && doing !== 'thinking') go('off');
+    if (m.state === 'closed' && (doing === 'thinking' || doing === 'speaking')) { ttsOpen = false; drained(); }
+    if (m.state === 'resting') { on = false; closeMic(); go('off', 'He is resting after a long silence. Press Start talking'); faceSet('sleepy', 60000); }
+    if (m.state === 'failed') { jot('small', m.message); on = false; closeMic(); go('off', 'Could not reach Xiaozhi. Press Start to try again'); }
+  }
+  else if (m.type === 'listening') { if (on && doing === 'connecting') go('listening'); }
+  else if (m.type === 'stt') { if (m.text) { jot('you', 'You: ' + m.text); answered = false; go('thinking'); } }
+  else if (m.type === 'llm') { if (find(m.emotion) > 0) faceSet(m.emotion, 6000); }
+  else if (m.type === 'tts' && m.state === 'start') { ttsOpen = true; answer = null; if (doing !== 'thinking') go('thinking'); }
+  else if (m.type === 'tts' && m.state === 'sentence_start') { if (answer) { answer.textContent += ' ' + m.text; $('said').scrollTop = 1e9; } else answer = jot('leo', 'LEO: ' + m.text); }
+  else if (m.type === 'tts' && m.state === 'stop') { ttsOpen = false; if (decoder && inDecoder) decoder.flush().catch(() => {}).then(() => { inDecoder = 0; drained(); }); else drained(); }
+  else if (m.type === 'tool') { if (m.name.endsWith('take_photo')) go('thinking', 'Looking'); }
+  else if (m.type === 'tool_done') jot('small', `${m.name.replace(/^self\.(robot|camera)\./, '')}: ${m.text}`.slice(0, 400));
+  else if (m.type === 'uart') jot('small', 'to the main board: ' + m.line);
+  else if (m.type === 'face') { if (find(m.feeling) >= 0) faceSet(m.feeling, 6000); }
+  else if (m.type === 'picture_please') picture(m.id);
+  else if (m.type === 'alert') jot('small', m.message || 'Xiaozhi sent a warning');
+  else if (m.type === 'other_page') { on = false; closeMic(); stopSound(); go('off', 'He is talking on another page'); }
+}
+
+// ---- his voice
+let out = null, sources = new Set(), nextAt = 0, ttsOpen = false, answer = null;
+function voice() { out ??= new AudioContext({ sampleRate: OPUS ? 48000 : 24000 }); if (out.state === 'suspended') out.resume(); return out; }
+// Phones: louder, and through a limiter so that it does not crackle.
+const PHONE = matchMedia('(pointer: coarse)').matches;
+let speaker = null;
+function toSpeaker(ctx) {
+  if (!PHONE) return ctx.destination;
+  if (!speaker) {
+    speaker = ctx.createGain(); speaker.gain.value = 3;
+    const top = ctx.createDynamicsCompressor(); top.threshold.value = -10; top.knee.value = 6; top.ratio.value = 20; top.attack.value = 0.002; top.release.value = 0.15;
+    speaker.connect(top); top.connect(ctx.destination);
+  }
+  return speaker;
+}
+// Compressed sound (Opus, as on the robot) needs about 1/15 of the data. Browsers without it get and send plain sound.
+let OPUS = false, decoder = null, inDecoder = 0, stamp = 0;
+async function canOpus() {
+  try {
+    return (await AudioDecoder.isConfigSupported({ codec: 'opus', sampleRate: 24000, numberOfChannels: 1 })).supported
+        && (await AudioEncoder.isConfigSupported(EAR)).supported;
+  } catch { return false; }
+}
+const EAR = { codec: 'opus', sampleRate: 16000, numberOfChannels: 1, bitrate: 24000, opus: { frameDuration: 60000 } };
+function play(bytes) {
+  if (!OPUS) { const pcm = new Int16Array(bytes, 0, bytes.byteLength >> 1), x = new Float32Array(pcm.length); for (let i = 0; i < pcm.length; i++) x[i] = pcm[i] / 32768; return playSound(x, 24000); }
+  if (decoder?.state !== 'configured') {
+    const mine = decoder = new AudioDecoder({
+      output: (d) => { const x = new Float32Array(d.numberOfFrames), rate = d.sampleRate; d.copyTo(x, { planeIndex: 0, format: 'f32-planar' }); d.close(); if (mine !== decoder) return; inDecoder = Math.max(0, inDecoder - 1); playSound(x, rate); },
+      error: () => { if (mine === decoder) { decoder = null; inDecoder = 0; drained(); } } });
+    decoder.configure({ codec: 'opus', sampleRate: 24000, numberOfChannels: 1 });
+  }
+  inDecoder++; decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: stamp += 60000, data: bytes }));
+}
+let reserve = location.protocol === 'https:' ? 0.4 : 0.15;              // seconds kept against a jumpy network
+function playSound(x, rate) {
+  const ctx = voice(), b = ctx.createBuffer(1, x.length, rate); b.copyToChannel(x, 0);
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(toSpeaker(ctx));
+  if (nextAt < ctx.currentTime) {
+    if (doing === 'speaking' && nextAt) reserve = Math.min(1, reserve + 0.2);      // it ran dry: keep more next time
+    nextAt = ctx.currentTime + reserve;
+  }
+  s.start(nextAt); nextAt += b.duration;
+  sources.add(s); s.onended = () => { sources.delete(s); drained(); };
+  if (doing !== 'speaking') go('speaking');
+  speaking = true;
+  if (!answered) { answered = true; if (lastLoud && on) jot('small', `answered ${((performance.now() - lastLoud) / 1000).toFixed(1)} s after you stopped`); }
+}
+function stopSound() { for (const s of sources) { s.onended = null; try { s.stop(); } catch {} } sources.clear(); nextAt = 0; ttsOpen = false; if (decoder) { const d = decoder; decoder = null; inDecoder = 0; if (d.state !== 'closed') d.close(); } }
+// He listens again only after his last word was heard, as on the robot.
+function drained() { if (!ttsOpen && !sources.size && !inDecoder && (doing === 'speaking' || doing === 'thinking')) { if (on) setTimeout(() => { if (doing === 'speaking' || doing === 'thinking') listenAgain(); }, PHONE ? 400 : 200); else go('off'); } }
+setInterval(() => {                                                     // never stay stuck
+  const quiet = performance.now() - movedAt;
+  if ((doing === 'thinking' || doing === 'speaking') && quiet > 30000) { jot('small', 'no answer came'); stopSound(); if (on) listenAgain(); else go('off'); }
+}, 1000);
+
+// ---- the microphone: everything goes to Xiaozhi, which hears when you have finished
+// It is collected on the browser's own sound thread, so a slow computer or the moving face cannot tear holes in it.
+const COLLECT = `registerProcessor('collect', class extends AudioWorkletProcessor {
+  constructor() { super(); this.pcm = new Int16Array(960); this.n = 0; this.sum = 0; }
+  process([input]) {
+    const x = input[0]; if (!x) return true;
+    for (let i = 0; i < x.length; i++) {
+      this.sum += x[i] * x[i]; this.pcm[this.n++] = Math.max(-1, Math.min(1, x[i])) * 32767;
+      if (this.n === 960) { this.port.postMessage({ pcm: this.pcm.buffer, loud: Math.sqrt(this.sum / 960) }, [this.pcm.buffer]); this.pcm = new Int16Array(960); this.n = this.sum = 0; }
+    }
+    return true;
+  }
+});`;
+let mic = null, micCtx = null, micNode = null, heardAt = 0, encoder = null, earStamp = 0;
+function openEncoder() {
+  encoder = new AudioEncoder({
+    output: (c) => { const b = new ArrayBuffer(c.byteLength); c.copyTo(b); if (doing === 'listening' || doing === 'connecting') send(b); },
+    error: (e) => { jot('small', 'sound: ' + e.message); openEncoder(); } });
+  encoder.configure(EAR);
+}
+async function openMic() {
+  const which = $('mics').value;
+  // A phone with echo cancelling on goes into call mode: his voice comes out quietly. It is not needed: he does not listen while he talks.
+  mic = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: which ? { exact: which } : undefined, echoCancellation: !PHONE, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  if (OPUS && encoder?.state !== 'configured') openEncoder();
+  micCtx = new AudioContext({ sampleRate: 16000 });                     // the browser makes a clean 16 kHz
+  await micCtx.resume();
+  const code = URL.createObjectURL(new Blob([COLLECT], { type: 'text/javascript' }));
+  await micCtx.audioWorklet.addModule(code); URL.revokeObjectURL(code);
+  micNode = new AudioWorkletNode(micCtx, 'collect', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+  micNode.port.onmessage = ({ data }) => {
+    const open = doing === 'listening' || doing === 'connecting';
+    if (data.loud > 0.0005) heardAt = performance.now();
+    if (open && data.loud > 0.012) lastLoud = performance.now();        // only for the "answered after" note
+    $('level').firstChild.style.width = Math.min(100, data.loud * 500) + '%';
+    $('level').firstChild.style.background = open ? '#7ed957' : '#55555e';
+    if (!open) return;
+    if (!OPUS) return send(data.pcm);
+    encoder.encode(new AudioData({ format: 's16', sampleRate: 16000, numberOfFrames: 960, numberOfChannels: 1, timestamp: earStamp += 60000, data: data.pcm }));
+  };
+  micNode.source = micCtx.createMediaStreamSource(mic); micNode.source.connect(micNode);
+  heardAt = performance.now();
+  const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && !['default', 'communications'].includes(d.deviceId));
+  const used = mic.getAudioTracks()[0], id = used?.getSettings?.().deviceId;
+  $('mics').replaceChildren(...list.map((d) => new Option(d.label || 'Microphone', d.deviceId, false, d.deviceId === id)));
+  $('mics').parentElement.hidden = list.length < 2;
+}
+setInterval(() => { if (on && micNode && performance.now() - heardAt > 6000) { heardAt = performance.now() + 20000; jot('small', 'The microphone gives only silence. Is it muted, or is it the wrong one?'); } }, 1000);
+function closeMic() {
+  mic?.getTracks().forEach((t) => t.stop()); micCtx?.close(); mic = micCtx = micNode = null;
+  $('level').firstChild.style.width = '0'; $('talk').textContent = 'Start talking';
+}
+$('mics').onchange = async () => { if (!on) return; closeMic(); try { await openMic(); $('talk').textContent = 'Stop talking'; } catch (e) { on = false; go('off', 'No microphone: ' + e.message); } };
+$('talk').onclick = async () => {
+  voice();
+  if (on) { on = false; closeMic(); stopSound(); send({ type: 'hush' }); send({ type: 'quiet' }); return go('off'); }
+  try { await openMic(); } catch (e) { return go('off', 'No microphone: ' + e.message); }
+  on = true; $('talk').textContent = 'Stop talking';
+  listenAgain();
+};
+$('hush').onclick = () => { stopSound(); send({ type: 'hush' }); if (on) listenAgain(); else go('off'); };
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  const words = $('text').value.trim(); if (!words) return;
+  $('text').value = ''; voice(); stopSound(); lastLoud = 0; go('thinking');
+  send({ type: 'text', text: words });
+};
+
+// ---- his eyes
+let seen = null;
+async function eyes(get, button, words) {
+  const was = seen?.button; seen?.stream.getTracks().forEach((t) => t.stop());
+  if (seen) { seen = null; $('vid').hidden = true; $('cam').textContent = 'Camera on'; $('screen').textContent = 'Show him my screen'; if (was === button) return; }
+  try {
+    seen = { stream: await get(), button }; $('vid').srcObject = seen.stream; $('vid').hidden = false; $(button).textContent = words;
+  } catch (e) { jot('small', 'No picture: ' + e.message); }
+}
+$('cam').onclick = () => eyes(() => navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } }), 'cam', 'Camera off');
+$('screen').onclick = () => eyes(() => navigator.mediaDevices.getDisplayMedia({ video: true }), 'screen', 'Stop showing');
+function picture(id) {
+  const v = $('vid');
+  if (!seen || !v.videoWidth) return send({ type: 'picture', id, error: 'My eyes are closed: the user must press Camera on.' });
+  const c = document.createElement('canvas'), slow = location.protocol === 'https:' && seen.button !== 'screen';      // over a phone's connection: a small picture arrives in time
+  const w = seen.button === 'screen' ? 1024 : slow ? Math.round(480 * Math.min(1, v.videoWidth / v.videoHeight)) : 640;
+  c.width = w; c.height = Math.round(v.videoHeight / v.videoWidth * w);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  send({ type: 'picture', id, jpeg: c.toDataURL('image/jpeg', slow ? 0.6 : 0.8).split(',')[1] });
+}
+
+// ---- the pretended body
+function sendBody() { $('frontN').textContent = $('front').value; $('batteryN').textContent = $('battery').value; send({ type: 'body', front: $('front').value, battery: $('battery').value }); }
+$('front').oninput = $('battery').oninput = sendBody;
+canOpus().then((yes) => { OPUS = yes; connect(); });
+</script>
+</body>
+</html>

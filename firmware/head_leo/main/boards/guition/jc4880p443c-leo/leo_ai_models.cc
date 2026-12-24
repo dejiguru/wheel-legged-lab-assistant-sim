@@ -5,18 +5,20 @@
 //   AiSlot::Face     human_face_detect        his eyes look at you                          LOADED
 //   AiSlot::Owner    human_face_recognition   owner or guest, saved faces in /faces         LOADED
 //   AiSlot::Hand     hand_detect + hand_gesture_recognition  9 hand signs, see leo_words.cc     LOADED
-//   AiSlot::Motion   motion_detect            slot only: nothing uses it yet
-//   AiSlot::Objects  a small YOLO             slot only: nothing uses it yet
+//   AiSlot::Motion   compares two pictures    ready, but nothing uses it yet
+//   AiSlot::Objects  coco_detect              off: its file goes on an SD card, and no code opens the card yet.
+//                                             "What is this?" is answered by Xiaozhi's picture model instead.
 //
 // The components are added to Xiaozhi by tools/head_build/prepare.py.
 // Compiled only: how well they see, and how long they take, is not tried on the board yet.
 #include "leo_ai.h"
 
+#include <sys/stat.h>
+
 #include <coco_detect.hpp>
 #include <dl_image_define.hpp>
 #include <esp_log.h>
 #include <esp_spiffs.h>
-#include <esp_timer.h>
 #include <hand_detect.hpp>
 #include <hand_gesture_recognition.hpp>
 #include <human_face_detect.hpp>
@@ -46,9 +48,10 @@ HandDetect* s_hand = nullptr;
 HandGestureRecognizer* s_sign = nullptr;
 COCODetect* s_coco = nullptr;
 
-// Cached last face detection so WhoIsIt() avoids running s_face->run() a second time
+// The faces found last, and in which picture. WhoIsIt() uses them again only for that same picture:
+// in a newer one the face has moved, and the wrong spot could turn the owner into a guest.
 std::list<dl::detect::result_t> s_last_faces;
-int64_t s_last_faces_ms = 0;
+int64_t s_last_faces_us = -1;
 
 // Lightweight zero-flash motion detector (subsampled luma frame-diff)
 std::vector<uint8_t> s_prev_luma;
@@ -89,6 +92,7 @@ AiSeen Biggest(const std::list<dl::detect::result_t>& found, int width, int heig
     seen.x = (best->box[0] + best->box[2]) / static_cast<float>(width) - 1.0f;
     seen.y = 1.0f - (best->box[1] + best->box[3]) / static_cast<float>(height);
     seen.size = (best->box[3] - best->box[1]) / static_cast<float>(height);
+    seen.width = (best->box[2] - best->box[0]) / static_cast<float>(width);
     return seen;
 }
 
@@ -104,7 +108,7 @@ AiSeen FindFace(const Jpeg& jpeg) {
     std::lock_guard<std::mutex> hold(s_face_lock);
     auto& faces = s_face->run(p.img);
     s_last_faces = faces;
-    s_last_faces_ms = esp_timer_get_time() / 1000;
+    s_last_faces_us = jpeg.us;
     return Biggest(faces, p.img.width, p.img.height);
 }
 
@@ -112,10 +116,9 @@ AiSeen WhoIsIt(const Jpeg& jpeg) {
     const Picture p(jpeg);
     if (!p || s_saved_faces == 0) return {};
     std::lock_guard<std::mutex> hold(s_face_lock);
-    const int64_t now_ms = esp_timer_get_time() / 1000;
-    if (s_last_faces.empty() || now_ms - s_last_faces_ms > 2000) {
+    if (s_last_faces_us != jpeg.us) {
         s_last_faces = s_face->run(p.img);
-        s_last_faces_ms = now_ms;
+        s_last_faces_us = jpeg.us;
     }
     AiSeen seen = Biggest(s_last_faces, p.img.width, p.img.height);
     if (seen.found) seen.label = s_owner->recognize(p.img, s_last_faces).empty() ? "guest" : "owner";
@@ -253,6 +256,10 @@ void AiInstallModels() {
 
     AiInstall(AiSlot::Motion, DetectMotion);
 
-    s_coco = new COCODetect();
-    AiInstall(AiSlot::Objects, FindObjects);
+    // Without its file the model would crash at the first picture, so then the slot stays empty.
+    struct stat file;
+    if (stat("/sdcard/" CONFIG_COCO_DETECT_MODEL_SDCARD_DIR "/coco_detect_yolo11n_s8_v1.espdl", &file) == 0) {
+        s_coco = new COCODetect();
+        AiInstall(AiSlot::Objects, FindObjects);
+    }
 }

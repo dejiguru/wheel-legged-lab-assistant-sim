@@ -471,6 +471,7 @@ static void publish(float yawRate, float left, float right) {
   l.ahead = eyes.thingAhead;
   l.drop = value[S_FLOOR] > 0.5f && laser[1].ok && eyes.drop;
   l.low = value[S_FLOOR] > 0.5f && laser[1].ok && eyes.lowThing;
+  l.blind = control.blockedAhead && !(l.ahead || l.drop || l.low);
   l.imuOk = imuOk;
   l.frontOk = laser[0].ok;
   l.floorOk = laser[1].ok;

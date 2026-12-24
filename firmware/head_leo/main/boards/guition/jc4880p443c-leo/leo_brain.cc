@@ -24,7 +24,11 @@ enum class Fall { None, Waiting, Trying };
 enum TouchMove { kSway, kBounce, kPeek };   // the three answers to a pat on the head
 
 const int64_t kSecond = 1000000;
-const float kWantSize = 0.65f;          // how big the person should look. Tune on the robot.
+// How wide the person looks when he is near enough (about 1 m; it depends on the lens, tune on the robot).
+// Not the height: closer than 3 m the head and the feet are outside the picture, so it says nothing there.
+const float kNearWidth = 0.38f;
+const int kNearMm = 800;                // or the front laser says so
+const int64_t kBlockedWait = 10 * kSecond;  // following: how long he waits for the way to be free again
 const float kLookTurns[] = {60, -120, 60};
 
 std::atomic<bool> tapped{false};          // set by the touch task, used by the brain task
@@ -41,9 +45,10 @@ std::string last_problem = "none";
 float eyes_x = 0;                       // where the eyes were last told to look
 
 bool person_seen = false;
-float person_x = 0, person_size = 0;
+float person_x = 0, person_width = 0;
 int64_t person_us = 0, last_seen_us = 0;
 float last_side = 0;
+int64_t blocked_us = 0;                 // since when the way to the person is blocked, 0 = free
 
 int look_step = 0;
 bool look_saw_someone = false;
@@ -117,6 +122,12 @@ void StartGoal(Goal g, float seconds, bool forward) {
     }
 }
 
+// The main board refuses to drive forward.
+bool Blocked(const BodyState& b) { return b.ahead || b.drop || b.low || b.blind; }
+
+// Lying down. After a fall the state stays "fallen" when somebody picks him up, so the lean tells it.
+bool Lying(const BodyState& b) { return b.state == 2 && fabsf(b.lean) > 35; }
+
 // Empty = he may move. Otherwise the reason why not.
 std::string WhyNotMove(bool forward) {
     if (mode == Mode::Manual) return "manual control is on";
@@ -128,6 +139,7 @@ std::string WhyNotMove(bool forward) {
     if (forward && b.ahead) return "something is in front of me";
     if (forward && b.drop) return "there is a drop in front of me";
     if (forward && b.low) return "there is something low in front of me";
+    if (forward && b.blind) return "one of my distance lasers does not work, so I do not drive forward";
     return "";
 }
 
@@ -193,11 +205,14 @@ void PersonStep() {
         last_side = person_x;
         Look(person_x);
         const float turn = fabsf(person_x) > 0.15f ? std::clamp(-0.6f * person_x, -0.5f, 0.5f) : 0.0f;
+        const BodyState b = LinkState();
+        const bool centred = fabsf(person_x) < 0.35f;
+        const bool near = person_width > kNearWidth - 0.04f || (centred && b.front > 0 && b.front < kNearMm);
         float speed = 0;                 // never backwards: there is no laser behind
-        if (person_size < kWantSize - 0.08f && fabsf(person_x) < 0.5f) {
-            speed = std::min(0.25f, (kWantSize - person_size) * 0.8f);
+        if (!near && fabsf(person_x) < 0.5f) {
+            speed = std::min(0.3f, (kNearWidth - person_width) * 1.5f);
         }
-        if (goal == Goal::Come && person_size >= kWantSize - 0.08f) {
+        if (goal == Goal::Come && near && centred) {
             EndGoal("I reached you", true);
             Show("happy", "Here I am");
             return;
@@ -207,7 +222,7 @@ void PersonStep() {
         return;
     }
     // lost: stop, then turn towards where the person was last
-    if (now - last_seen_us > 10 * kSecond) {
+    if (now - last_seen_us > 14 * kSecond) {      // time for one full turn
         EndGoal("I lost sight of you and gave up", true);
         Show("sad", "I lost you");
         return;
@@ -254,8 +269,10 @@ void FallStep() {
         return;
     }
     if (fall == Fall::Waiting && now - fall_us > 2 * kSecond) {
-        if (LinkState().state != 2) {    // somebody picked him up
+        const BodyState b = LinkState();
+        if (!Lying(b)) {                 // somebody picked him up: no wheels turning in their hands
             fall = Fall::None;
+            if (b.state == 2) Show("surprised", "Hold me upright and say stand up", 10000);
         } else if (fall_tries >= 2) {
             fall = Fall::None;
             last_problem = "fallen and could not get up";
@@ -286,10 +303,15 @@ void Tick() {
         return;
     }
     const BodyState b = LinkState();
+    // On the way to a person he waits when something is in between; the main board keeps him from driving into it.
+    if (!Blocked(b)) blocked_us = 0; else if (blocked_us == 0) blocked_us = Now();
     if (b.state != 1) {
         EndGoal("stopped because I am not balancing", true);
-    } else if (goal_forward && (b.ahead || b.drop || b.low)) {
+    } else if (goal == Goal::Drive && goal_forward && Blocked(b)) {
         EndGoal("stopped early: the way ahead is not safe", true);
+    } else if (goal_forward && blocked_us != 0 && Now() - blocked_us > kBlockedWait) {
+        EndGoal("gave up: the way to you stayed blocked", true);
+        Show("sad", "I cannot get to you");
     } else if (Now() > goal_end) {
         EndGoal(goal == Goal::Gesture ? "done" : "stopped because it took too long", true);
     } else if (goal == Goal::Follow || goal == Goal::Come) {
@@ -312,7 +334,7 @@ void OnEvent(const std::string& name) {
             PeekNext();
         } else if (goal == Goal::Drive || goal == Goal::Turn) {
             const BodyState b = LinkState();
-            const bool blocked = goal_forward && (b.ahead || b.drop || b.low);
+            const bool blocked = goal_forward && Blocked(b);
             EndGoal(blocked ? "stopped early: the way ahead is not safe" : "done", false);
         }
     } else if (name == "FALLEN") {
@@ -335,7 +357,7 @@ void OnEvent(const std::string& name) {
     } else if (name == "OBSTACLE" || name == "LOW_THING" || name == "DROP") {
         const bool drop = name == "DROP";
         last_problem = drop ? "found a drop ahead" : "something was in the way";
-        if (goal_forward) {              // turning on the spot may carry on
+        if (goal == Goal::Drive && goal_forward) {      // turning may carry on, and following waits (see Tick)
             EndGoal(last_problem, true);
         }
         Show(drop ? "scared" : "surprised", drop ? "Edge ahead, I stopped" : "Something is in my way");
@@ -377,7 +399,7 @@ void BrainTask(void*) {
             camera_wanted = want;
             CameraWant(want, false);
         }
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(50));   // 20 times a second: he answers a new picture sooner
     }
 }
 
@@ -427,8 +449,10 @@ ToolResult StartPersonGoal(Goal g) {
     if (!AiReady(AiSlot::Person)) {
         return Refuse("I cannot follow or come to people yet: my person detector is not ready");
     }
-    const std::string why = WhyNotMove(true);
+    // Something in front is no reason to refuse: it may be the person who asks. A dead laser is.
+    const std::string why = WhyNotMove(LinkState().blind);
     if (!why.empty()) return Refuse(why);
+    blocked_us = 0;
     StartGoal(g, g == Goal::Follow ? 300 : 40, true);
     last_seen_us = Now();
     last_side = 0;
@@ -461,7 +485,7 @@ ToolResult Act(const std::string& action) {
     if (!LinkAlive()) return Refuse("my main board is not connected, so I cannot move");
     const BodyState b = LinkState();
 
-    if (action == "get_up") {
+    if (action == "get_up" || (action == "stand" && Lying(b))) {
         if (b.state != 2) return Refuse("I am not lying down");
         LinkSend("GETUP");
         fall = Fall::Trying;
@@ -475,10 +499,11 @@ ToolResult Act(const std::string& action) {
         return std::string("Crouching down.");
     }
     if (action == "stand") {
-        if (b.state == 2 || b.state == 3) return Refuse("I have fallen over or am getting up");
+        if (b.state == 3) return Refuse("I am still getting up");
+        fall = Fall::None;               // somebody holds him: no getting up by himself
         LinkSend("ON");                  // allow balancing again, for example after being picked up
         LinkSend("STAND");
-        if (!b.enabled || b.state == 0) {
+        if (!b.enabled || b.state != 1) {
             return std::string("My motors are allowed again. Tell the user to hold me upright and still "
                                "for one second; I am not balancing until then.");
         }
@@ -537,6 +562,7 @@ ToolResult GetStatus(const PropertyList&) {
     if (b.ahead) s += "blocked: something ahead. ";
     if (b.drop) s += "blocked: drop ahead. ";
     if (b.low) s += "blocked: low thing ahead. ";
+    if (b.blind) s += "blocked: a laser does not work, so no driving forward. ";
     snprintf(text, sizeof(text), "slope: %.0f degrees. load estimate: %.0f grams.", b.slope, b.load);
     s += text;
     return s;
@@ -615,12 +641,12 @@ ToolResult Do(const std::string& action) {
 
 }  // namespace
 
-void BrainSeesPerson(bool seen, float x, float size) {
+void BrainSeesPerson(bool seen, float x, float width) {
     std::lock_guard<std::mutex> guard(lock);
     person_seen = seen;
     if (seen) {
         person_x = x;
-        person_size = size;
+        person_width = width;
         person_us = Now();
         if (goal == Goal::Look) look_saw_someone = true;
     }
@@ -745,7 +771,8 @@ void BrainRegisterTools() {
         PropertyList({Property("grams", kPropertyTypeInteger, 0, 400)}), CargoMode);
 
     mcp.AddTool("self.robot.get_status",
-        "Read the robot's real state: battery, standing or fallen, obstacles, how the last job ended. "
+        "Read the robot's real state: battery, standing or fallen, obstacles, how the last job ended, "
+        "and the distance to what is in front (use this for 'how far', not the eyes). "
         "Always call this before answering such questions; never guess.",
         PropertyList(), GetStatus);
 

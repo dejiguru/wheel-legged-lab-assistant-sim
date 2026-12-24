@@ -51,6 +51,8 @@ The wake word is "Hey Leo", set in the board's `config.json` (custom wake word, 
 | Hand | 9 hand signs (list in `leo_words.cc`), open palm = stop |
 | Motion, Objects | Slot only, nothing uses them yet |
 
+How the vision saves time: the models read the camera's raw picture directly (JPEGs are made only for the joystick page, the camera screen and "what do you see"); the person model runs only while he follows, comes or looks around; during other moves only hand signs run (open palm = stop); the owner check waits until a face is seen; after 20 s with nobody in view he looks 3 times less often. The timings are in `leo_ai.cc`.
+
 ## Offline command words
 
 The list is in `leo_words.cc`: one line = one phrase and what it does. Check it with `node tools/firmware_test/check_words.js`.

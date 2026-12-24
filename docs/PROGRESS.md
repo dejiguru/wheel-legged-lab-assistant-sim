@@ -9,6 +9,18 @@ The main board code compiles online (GitHub Actions, 23 December 2026: 85% of pr
 - Read through: main ESP32 program, tuning page server, P4 board, link, brain (touch, voice tools), joystick server, camera, eyes and screens.
 - Demos run with the simulated robot: tuning page and joystick page (joystick: PIN, driving, picture, stop when silent).
 
+- Browser talk with LEO through Xiaozhi (`ai_bridge/start_leo.bat`): voice, camera, tools and long silences tested with computer-made speech, 24 December 2026. Sound goes compressed (Opus) both ways, so it also fits a phone's mobile connection; phones play louder. The same camera texts are now in the head code; those head changes are not compiled yet.
+
+- Both boards' real message code joined on the PC (`tools/firmware_test/link_test.js`), 24 December 2026: every command and event, cut cable, damaged lines, dead laser, fall and get-up. Fixed in both firmwares: damaged lines could give wrong numbers; STOP could be lost behind half a line; the head did not know that a dead laser stops him driving (`blind`). By reading only: after a fall "stand up" works when somebody holds him upright, and he does not try to get up in somebody's hands. **These changes, on both boards, are not compiled yet.** One lost digit inside a number still cannot be noticed (the lines have no checksum); the next line, 0.1 s later, corrects it.
+
+- Harder simulations with the real code, 24 December 2026 (`conditions.js`, `brain_test.js`; all in simulation, nothing on a real robot):
+  - 20 floors x empty, 350 g, 350 g with a low battery; random robots that differ from the plan; pushes at 13 bad moments.
+  - His limits at 0.3 m/s: clean rubber on a good floor climbs an 18 mm step, dusty floor 15 mm, slippery floor 8 mm. Ramps of 22 deg even when slippery. Stones with sides of 45 deg are too much for these wheels.
+  - Weight and CAD: no change needed. Weight 15 mm higher takes about 9 % harder pushes, 15 mm lower 10 % less. Wheels of 80 mm do not climb better (grip is the limit) and are worse on slippery ramps.
+  - Changed in the balance code: he starts when held within 6 deg of upright (was 3: 14 of 120 random robots never started); the leg calculation needs 64 % fewer sine calls per step, same answers within 0.01 deg. Other strengths and dampings, and the networks, were not better than what we have, so no new training.
+  - Changed in the head: "come here" ended about 3 m away and "follow me" trailed 3 to 4 m behind, because the height of the box says nothing up close. He now uses its width and the front laser and stops at about 1 m (0.9 to 1.4 m, depending on the lens, which we do not know yet: `kNearWidth` in `leo_brain.cc`). He waits up to 10 s when somebody steps in between, and looks one full turn round before he gives up.
+  - **Not compiled yet.**
+
 ## Not checked
 - Eyes demo page (`tools/face_demo/index.html`): swipe, hold and "pat his head" buttons. All 20 feelings are in `docs/leo_faces.png`.
 - Joystick page: its buttons, reconnect, iPad and portrait sizes.

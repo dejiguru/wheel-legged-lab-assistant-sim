@@ -1,7 +1,7 @@
 // Turns the hardware-free firmware headers into JavaScript, so that the code of the real robot can drive the simulated one.
 // It knows only the simple C++ that those headers use. It is not a compiler: Arduino can still find mistakes that this does not.
 const fs = require('fs'), path = require('path');
-const FW = path.join(__dirname, '..', '..', 'firmware', 'base_esp32_balance');
+const FW = process.env.LEO_FW || path.join(__dirname, '..', '..', 'firmware', 'base_esp32_balance');
 const TYPE = '(?:float|int|bool|void|auto|StanceAnswer|StanceSense|TurnControl|LeanFilter)';
 
 function splitTop(s) {                                   // split at commas that are outside every bracket

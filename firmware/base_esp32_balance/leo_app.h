@@ -19,6 +19,7 @@ struct Live {
   uint32_t ms;
   int state;                                    // LeoState
   bool enabled, saved, savePending, ahead, drop, low, imuOk, frontOk, floorOk;
+  bool blind;                                   // he does not drive forward because a laser gives no answer
   float lean, tilt, roll, yaw, speed, left, right, volts, front, floor, crouch, slope, load;
   float legL, legR;
   int32_t countL, countR;                       // encoder counts since power on, + = forward

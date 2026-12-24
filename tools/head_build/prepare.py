@@ -1,6 +1,7 @@
 """Puts LEO's board into a fresh Xiaozhi copy (the steps in firmware/head_leo/README.md).
 python tools/head_build/prepare.py <xiaozhi folder> <Kern folder>
 Stops with an error if Xiaozhi has changed and a step no longer fits."""
+import json
 import re
 import shutil
 import sys
@@ -47,6 +48,25 @@ edit("main/idf_component.yml", r"^dependencies:[ \t]*\r?\n",
              for name, v in MODELS.items()), after=True)
 edit("main/CMakeLists.txt", r'^set\(MAIN_PRIV_REQUIRES_EXTRA ""\)\r?\n',
      'list(APPEND MAIN_PRIV_REQUIRES_EXTRA spiffs)\n', after=True)
+
+# One brain: the chat model owns the talk and uses the camera as LEO's own eyes. ai_bridge/leo_server.mjs reads this too.
+PHOTO_TOOL = (
+    "These are your own eyes. Call this whenever the user asks what you see, asks about something they hold, wear or "
+    "show you, or says this, that, here or look. The answer is what you see right now. Say it in your own words, as "
+    "part of the talk, in the first person. Never mention a photo, a picture, a tool or another model. For a later "
+    "question about the same thing use what you already saw, or look again when you need a new detail.\n"
+    "Args:\n"
+    "  `question`: what you need to know, naming the thing you are talking about.\n"
+    "Return:\n"
+    "  What you see."
+)
+path = XZ / "main/mcp_tools.cc"
+text = path.read_text(encoding="utf-8")
+text, found = re.subn(r'(AddTool\("self\.camera\.take_photo",\s*)(?:"(?:[^"\\]|\\.)*"\s*)+',
+                      lambda m: m[1] + json.dumps(PHOTO_TOOL), text)
+if found != 1:
+    sys.exit("main/mcp_tools.cc: cannot find the camera tool")
+path.write_text(text, encoding="utf-8")
 
 # camera driver, switched on for our board
 camera = XZ / "components/esp_cam_ov02c10"
