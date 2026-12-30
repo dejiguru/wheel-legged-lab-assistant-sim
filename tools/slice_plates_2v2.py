@@ -8,20 +8,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PETG = 1.27  # g/cm3
 P = "print_plates_2v2/"
-JOBS = [  # name, file, density, walls, infill %, supports, brim
-    ("Plate 1 (2v2): legs & bezel (4w, 20%)",         P + "1_PETG_2v2_legs_and_lid.stl",     PETG, 4, 20, 1, 2),
-    ("Plate 1 (2v2): legs & bezel (NO support)",      P + "1_PETG_2v2_legs_and_lid.stl",     PETG, 4, 20, 0, 2),
-    ("Plate 2 (2v2): torso, arms & tray (4w, 15%)",   P + "2_PETG_2v2_torso_arms_tray.stl",  PETG, 4, 15, 1, 2),
-    ("Plate 2 (2v2): torso, arms & tray (4w, 20%)",   P + "2_PETG_2v2_torso_arms_tray.stl",  PETG, 4, 20, 1, 2),
-    ("Plate 2 (2v2): torso, arms & tray (NO support)",P + "2_PETG_2v2_torso_arms_tray.stl",  PETG, 4, 15, 0, 2),
-    ("Plate 3 (2v2): rear hatch lid (4w, 15%)",       P + "3_PETG_2v2_lid.stl",              PETG, 4, 15, 0, 2),
-    ("Plate 3 (2v2): rear hatch lid (with support)",  P + "3_PETG_2v2_lid.stl",              PETG, 4, 15, 1, 2),
-    ("Torso 2v2 alone",                               "stl_2v2/torso_2v2.stl",               PETG, 4, 15, 1, 2),
-    ("Spring-claw arm alone",                         "stl_2v2/arm_claw_PRINT_L.stl",        PETG, 4, 20, 1, 2),
+JOBS = [  # name, file, density, walls, infill %, supports, brim, threshold
+    ("Plate 1 (2v2): legs & bezel (4w, 20%, t=30)",   P + "1_PETG_2v2_legs_and_lid.stl",     PETG, 4, 20, 1, 2, 30),
+    ("Plate 2 (2v2): torso, arms & tray (4w, 15%, t=30)", P + "2_PETG_2v2_torso_arms_tray.stl", PETG, 4, 15, 1, 2, 30),
+    ("Plate 2 (2v2): torso, arms & tray (4w, 15%, t=20)", P + "2_PETG_2v2_torso_arms_tray.stl", PETG, 4, 15, 1, 2, 20),
+    ("Plate 3 (2v2): rear hatch lid (4w, 15%, no sup)", P + "3_PETG_2v2_lid.stl",            PETG, 4, 15, 0, 2, 30),
+    ("Torso 2v2 alone (threshold=auto/0)",            "stl_2v2/torso_2v2.stl",               PETG, 4, 15, 1, 2, 0),
+    ("Torso 2v2 alone (threshold=20)",                "stl_2v2/torso_2v2.stl",               PETG, 4, 15, 1, 2, 20),
+    ("Torso 2v2 alone (threshold=25)",                "stl_2v2/torso_2v2.stl",               PETG, 4, 15, 1, 2, 25),
+    ("Torso 2v2 alone (threshold=30)",                "stl_2v2/torso_2v2.stl",               PETG, 4, 15, 1, 2, 30),
+    ("Torso 2v2 alone (threshold=45)",                "stl_2v2/torso_2v2.stl",               PETG, 4, 15, 1, 2, 45),
+    ("Spring-claw arm alone (t=30)",                  "stl_2v2/arm_claw_PRINT_L.stl",        PETG, 4, 20, 1, 2, 30),
 ]
 
 
-def config(density, walls, infill, support, brim):
+def config(density, walls, infill, support, brim, threshold=30):
     return f"""bed_shape = 0x0,256x0,256x256,0x256
 max_print_height = 250
 nozzle_diameter = 0.4
@@ -46,7 +47,7 @@ support_material = {support}
 support_material_auto = 1
 support_material_buildplate_only = 1
 support_material_style = organic
-support_material_threshold = 30
+support_material_threshold = {threshold}
 dont_support_bridges = 1
 perimeter_speed = 150
 external_perimeter_speed = 100
@@ -120,8 +121,8 @@ def slice_one(job):
                 e = new
         g = 3.14159 * 0.875 ** 2 / 1000 * density
         support = sum(v for k, v in used.items() if k.startswith("Support")) * g
-        warn = "" if name.endswith("alone") else " / ".join(l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip() and not re.search("=>|Slicing|Done", l))[:700]
-        if name.endswith("alone"):
+        warn = "" if "alone" in name else " / ".join(l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip() and not re.search("=>|Slicing|Done", l))[:700]
+        if "alone" in name:
             for t in touches(touch):
                 print(f"[touch {name}] height {t[5]:.0f}-{t[6]:.0f}  x {t[1]:.0f}..{t[2]:.0f}  y {t[3]:.0f}..{t[4]:.0f}  {t[0] * g:.2f} g", file=sys.stderr)
         high = ", ".join(f"{k}-{k + 10} mm: {v * g:.1f} g" for k, v in sorted(where.items()) if v * g >= 0.05)
