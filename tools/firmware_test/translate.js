@@ -2,7 +2,7 @@
 // It knows only the simple C++ that those headers use. It is not a compiler: Arduino can still find mistakes that this does not.
 const fs = require('fs'), path = require('path');
 const FW = process.env.LEO_FW || path.join(__dirname, '..', '..', 'firmware', 'base_esp32_balance');
-const TYPE = '(?:float|int|bool|void|auto|StanceAnswer|StanceSense|TurnControl|LeanFilter)';
+const TYPE = '(?:float|int|bool|void|auto|StanceAnswer|StanceSense|BalanceAnswer|GetupAnswer|TurnControl|LeanFilter)';
 
 function splitTop(s) {                                   // split at commas that are outside every bracket
   const out = []; let depth = 0, cur = '';
@@ -25,8 +25,9 @@ function basic(t) {
     .replace(/\bcopysignf\(/g, 'copysign(').replace(/\benum \w+ \{([^}]*)\};/g, 'const $1;').replace(/\[\]\(([^)]*)\)\s*\{/g, (m, a) => `(${names(a)}) => {`);
 }
 // statements inside functions, and constants outside
+const VALUE_TYPES = new Set(['StanceAnswer', 'StanceSense', 'BalanceAnswer', 'GetupAnswer', 'TurnControl', 'LeanFilter']);
 function locals(t) {
-  return t.replace(new RegExp(`(^|[;{(}]|\\n)(\\s*)(?:static\\s+)?(?:constexpr\\s+|const\\s+)?${TYPE}\\s+(?![\\w]+\\s*\\()([^;]*);`, 'g'), (m, a, sp, list) => a + sp + 'let ' + declare(list).map(([n, v]) => v === undefined ? n : `${n} = ${v}`).join(', ') + ';');
+  return t.replace(new RegExp(`(^|[;{(}]|\\n)(\\s*)(?:static\\s+)?(?:constexpr\\s+|const\\s+)?(${TYPE})\\s+(?![\\w]+\\s*\\()([^;]*);`, 'g'), (m, a, sp, ty, list) => a + sp + 'let ' + declare(list).map(([n, v]) => v === undefined ? (VALUE_TYPES.has(ty) ? `${n} = new ${ty}()` : n) : `${n} = ${v}`).join(', ') + ';');
 }
 const funcs = (t, word) => t.replace(new RegExp(`^([ \\t]*)(?:static\\s+)?(?:inline\\s+)?${TYPE}\\s+(\\w+)\\(([^)]*)\\)\\s*(?:const\\s*)?\\{`, 'gm'), (m, sp, n, a) => `${sp}${word}${n}(${names(a)}) {`);
 
@@ -52,14 +53,15 @@ function classes(t) {
 function translate(file) {
   let t = basic(fs.readFileSync(path.join(FW, file), 'utf8').replace(/\r/g, ''));
   t = t.replace(/return \{(y\[0\][^;]*)\};/, (m, a) => { const k = ['slopeDeg', 'cargoGrams', 'trimPercent', 'safeSpeed', 'crouchDeg']; return 'return { ' + splitTop(a).map((v, i) => `${k[i]}: ${v}`).join(', ') + ' };'; });
+  t = t.replace(/return \{(side \* 100[^;]*)\};/, (m, a) => { const k = ['motor', 'crouchDeg']; return 'return { ' + splitTop(a).map((v, i) => `${k[i]}: ${v}`).join(', ') + ' };'; });
   t = classes(t);
   const kept = []; t = t.replace(/^class [\s\S]*?^\}$/gm, m => { kept.push(m); return `@@${kept.length - 1}@@`; });
   t = locals(funcs(t, 'function '));
   return t.replace(/@@(\d+)@@/g, (m, i) => kept[+i]);
 }
 function load() {
-  const js = ['nn_weights_333rpm.h', 'balance_angles.h', 'stance_net.h', 'turn_control.h', 'leo_control.h', 'leo_sense.h'].map(translate).join('\n').replace(/\bconstexpr \w+ /g, 'let ');
-  const code = 'const copysign = (a, b) => b < 0 ? -Math.abs(a) : Math.abs(a);\n' + js + '\nreturn { LeoControl, LeanFilter, Lasers, stanceSelfTest, balanceNet, legHeight, crouchFor, REST, BALANCING, FALLEN, GETTING_UP, SWAY, BOUNCE, DANCE, EV_NONE, EV_BALANCING, EV_FALLEN, EV_UP, EV_GETUP_FAILED, EV_STALL, EV_LIFTED, EV_DONE };';
+  const js = ['nn_weights_2v2_full.h', 'balance_angles.h', 'stance_net.h', 'turn_control.h', 'getup_net.h', 'event_net.h', 'leo_control.h', 'leo_sense.h'].map(translate).join('\n').replace(/\bconstexpr \w+ /g, 'let ');
+  const code = 'const copysign = (a, b) => b < 0 ? -Math.abs(a) : Math.abs(a);\n' + js + '\nreturn { LeoControl, LeanFilter, Lasers, stanceSelfTest, balanceNet, balanceNetSelfTest, getupNet, eventNetClassify, legHeight, crouchFor, REST, BALANCING, FALLEN, GETTING_UP, SWAY, BOUNCE, DANCE, BOW, WIGGLE, STARTLE, SLEEPY, NOD, MC_NORMAL, MC_LIFTED, MC_STUCK, MC_SLIPPING, MC_PUSHED, EV_NONE, EV_BALANCING, EV_FALLEN, EV_UP, EV_GETUP_FAILED, EV_STALL, EV_LIFTED, EV_DONE };';
   if (process.env.SHOW) fs.writeFileSync(process.env.SHOW, code);
   return new Function(code)();
 }

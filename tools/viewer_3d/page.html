@@ -20,7 +20,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:3px 8px;margin:0;font-variant
 </style></head><body>
 <canvas id="c"></canvas><div id="fell" role="status" hidden></div>
 <div id="panel"><h1>Robot balance simulation</h1>
-<dl><dt>Lean</dt><dd id="lean"></dd><dt>Side tilt</dt><dd id="tilt"></dd><dt>Feels slope</dt><dd id="gs"></dd><dt>Feels load</dt><dd id="gl"></dd><dt>Safe speed</dt><dd id="gv"></dd><dt>Heading</dt><dd id="head"></dd><dt>Speed</dt><dd id="speed"></dd><dt>Motor power</dt><dd id="power"></dd><dt>Distance from start</dt><dd id="dist"></dd></dl>
+<dl><dt>Lean</dt><dd id="lean"></dd><dt>Side tilt</dt><dd id="tilt"></dd><dt>Feels slope</dt><dd id="gs"></dd><dt>Feels load</dt><dd id="gl"></dd><dt>Safe speed</dt><dd id="gv"></dd><dt>Motion</dt><dd id="mc">Normal</dd><dt>Heading</dt><dd id="head"></dd><dt>Speed</dt><dd id="speed"></dd><dt>Motor power</dt><dd id="power"></dd><dt>Distance from start</dt><dd id="dist"></dd></dl>
 <h2>Drive and turn (hold, or use arrow keys)</h2>
 <div class="row"><button id="back">Backward</button><button id="fwd">Forward</button></div>
 <div class="row" style="margin-top:6px"><button id="left">Turn left</button><button id="right">Turn right</button></div>
@@ -34,8 +34,11 @@ dl{display:grid;grid-template-columns:1fr auto;gap:3px 8px;margin:0;font-variant
 <label><input id="smart" type="checkbox" checked>Smart stance (neural network)</label>
 <label><input id="level" type="checkbox" checked>Legs keep the body level</label>
 <label><input id="sway" type="checkbox">Sway dance (left and right)</label>
+<h2>Gestures (balance-safe)</h2>
+<div class="row"><button data-g="bow">Bow</button><button data-g="nod">Nod</button><button data-g="wiggle">Wiggle</button><button data-g="startle">Startle</button><button data-g="sleepy">Sleepy</button></div>
 <label><input id="xray" type="checkbox">Show the electronics inside</label>
 <label><input id="skids" type="checkbox" checked>Get-up skids fitted</label>
+<label><input id="autoget" type="checkbox" checked>Auto get-up (neural network)</label>
 <div class="row" style="margin-bottom:6px"><button data-j="1.6">Knock on its face</button><button data-j="-1.6">Knock on its back</button></div>
 <div class="row"><button id="up">Get up by itself</button><button id="reset">Start again</button></div>
 <div class="row" style="margin-top:6px"><button id="slow">Slow motion</button></div>
@@ -92,10 +95,10 @@ const rx = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Arra
 const place = (a, x, y, z) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, x, y, z, 1]); };   // turn left by a, then move
 function pose() {
   const X = sim.x * 1000, H = sim.legs.map(legHeight), hz = (H[0] + H[1]) / 2, out = {};
-  const B = mul(mul(place(sim.turn, X, sim.y * 1000, sim.z * 1000), rx(sim.roll)), ry(sim.pitch, 0, 0)), leg = sim.legs.map(d => { const c = d * Math.PI / 180, s = shinAngle(c); return { c, s, hx: 105 * Math.sin(c) - 115 * Math.sin(s) }; });
+  const B = mul(mul(place(sim.turn, X, sim.y * 1000, sim.z * 1000), rx(sim.roll)), ry(sim.pitch, 0, 0)), leg = sim.legs.map(d => { const c = d * Math.PI / 180, s = shinAngle(c); return { c, s, hx: 90 * Math.sin(c) - 95 * Math.sin(s) }; });
   const hx = (leg[0].hx + leg[1].hx) / 2; out.torso = out.cargo = mul(B, ry(0, hx, hz + 36));
   leg.forEach(({ c, s, hx: h }, k) => {                                 // k = 0: left, +Y
-    const S = 'LR'[k], ax = hx - h, az = hz - H[k], kx = ax - 115 * Math.sin(s), kz = az + 115 * Math.cos(s), ux = hx + 34, uz = hz - 23.9, lx = kx + 22 * Math.sin(s), lz = kz - 22 * Math.cos(s);
+    const S = 'LR'[k], ax = hx - h, az = hz - H[k], kx = ax - 95 * Math.sin(s), kz = az + 95 * Math.cos(s), ux = hx + 34, uz = hz - 23.9, lx = kx + 22 * Math.sin(s), lz = kz - 22 * Math.cos(s);
     out['thigh' + S] = mul(B, ry(c, hx, hz)); out['shin' + S] = out['motor' + S] = mul(B, ry(-s, kx, kz)); out['tie' + S] = mul(B, ry(Math.atan2(uz - lz, lx - ux), ux, uz));
     out['tyre' + S] = out['hub' + S] = mul(B, ry(sim.s[2] + sim.s[0] - (k ? -1 : 1) * sim.turn * 120 / 33.5, ax, az));
   });
@@ -104,7 +107,7 @@ function pose() {
 
 let sim, yaw = .75, el = .22, dist = 1150, slow = false, camX = 0, camY = 0;
 function stand() {
-  sim = new BalanceSim(DATA, +$('crouch').value, $('cargo').checked ? 1 : 0, ground); sim.smart = $('smart').checked; $('crouch').disabled = sim.smart; sim.level = $('level').checked; sim.skids = $('skids').checked; sim.sway = $('sway').checked; sim.setBody(); sim.fix = $('fix').checked; camX = camY = 0;
+  sim = new BalanceSim(DATA, +$('crouch').value, $('cargo').checked ? 1 : 0, ground); sim.smart = $('smart').checked; $('crouch').disabled = sim.smart; sim.level = $('level').checked; sim.skids = $('skids').checked; sim.autoGetUp = $('autoget').checked; sim.sway = $('sway').checked; sim.setBody(); sim.fix = $('fix').checked; camX = camY = 0;
   if (!sim.fix) { sim.s[0] = -sim.angle * Math.PI / 180; const i = sim.imu(); sim.late = [i, i]; sim.zeroTheta = i[0]; }
 }
 function draw() {
@@ -139,9 +142,10 @@ function panel() {
   $('lean').textContent = no0((sim.pitch * 180 / Math.PI).toFixed(1)) + '\u00b0'; $('speed').textContent = no0(sim.v.toFixed(2)) + ' m/s';
   $('power').textContent = Math.round(peak) + ' %'; $('dist').textContent = (Math.hypot(sim.x, sim.y) * 100).toFixed(0) + ' cm'; $('cr').textContent = Math.round(sim.cmd); $('tilt').textContent = no0((sim.roll * 180 / Math.PI).toFixed(1)) + '\u00b0';
   const g = sim.smart && sim.guess; $('gs').textContent = g ? no0(g.slope.toFixed(0)) + '\u00b0' : '-'; $('gl').textContent = g ? Math.round(g.cargo * 35) * 10 + ' g' : '-'; $('gv').textContent = g ? g.speed.toFixed(2) + ' m/s' : '-';
+  $('mc').textContent = ['Normal', 'Lifted', 'Stuck', 'Slipping', 'Pushed'][sim.motionClass || 0];
   const hd = Math.round(sim.turn * 180 / Math.PI); $('head').textContent = hd ? Math.abs(hd) + '\u00b0 ' + (hd > 0 ? 'left' : 'right') : '0\u00b0';
   $('fell').hidden = !sim.fallen; $('up').disabled = !sim.fallen || !!sim.up || sim.tipped;
-  $('fell').textContent = sim.tipped ? 'It tipped over sideways.' : sim.up ? 'Trying to get up...' : sim.gaveUp ? 'It could not get up: the wheel motors are too weak from here.' : 'It fell over.';
+  $('fell').textContent = sim.tipped ? 'It tipped over sideways.' : sim.up ? (sim.d.getup ? 'Auto get-up neural network standing up...' : 'Trying to get up...') : sim.gaveUp ? 'It could not get up: the wheel motors are too weak from here.' : sim.autoGetUp ? 'It fell over — standing up shortly...' : 'It fell over.';
 }
 function frame(t) { acc += Math.min(.05, (t - last) / 1000) * (slow ? .2 : 1); last = t; while (acc >= sim.dt) { sim.step(); acc -= sim.dt; } draw(); panel(); requestAnimationFrame(frame); }
 function hold(b, v, key = 'asked') {
@@ -156,7 +160,8 @@ addEventListener('keydown', e => { const v = KEYS[e.key]; if (v && e.target.type
 addEventListener('keyup', e => { if (KEYS[e.key]) sim[KEYS[e.key][0]] = 0; }); addEventListener('blur', () => sim.asked = sim.turnAsked = 0);
 $('ground').onchange = e => { setGround(e.target.value); stand(); }; $('smart').onchange = e => { sim.smart = e.target.checked; $('crouch').disabled = sim.smart; if (!sim.smart) { sim.guess = null; sim.trim = 0; sim.crouchGoal = +$('crouch').value; } };
 $('level').onchange = e => sim.level = e.target.checked; $('sway').onchange = e => sim.sway = e.target.checked;
-$('skids').onchange = e => { sim.skids = e.target.checked; sim.setBody(); }; $('up').onclick = () => { sim.gaveUp = false; $('sway').checked = false; sim.standUp(); };
+$('skids').onchange = e => { sim.skids = e.target.checked; sim.setBody(); }; $('autoget').onchange = e => { sim.autoGetUp = e.target.checked; sim.fallWait = 0; sim.gaveUp = false; sim.autoTries = 0; }; $('up').onclick = () => { sim.gaveUp = false; sim.autoTries = 0; $('sway').checked = false; sim.standUp(); };
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => sim.perform(b.dataset.g));
 document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { if (!sim.fallen) sim.shove(+b.dataset.j); });
 $('crouch').oninput = e => sim.crouchGoal = +e.target.value; $('cargo').onchange = e => sim.cargoGoal = e.target.checked ? 1 : 0; $('fix').onchange = e => sim.fix = e.target.checked;
 $('slow').onclick = e => { slow = !slow; e.target.classList.toggle('on', slow); }; $('reset').onclick = stand;
