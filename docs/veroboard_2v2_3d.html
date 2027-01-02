@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LEO 2v2 — Realistic 7×9 cm Perfboard 3D (Solder &amp; Jumpers)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0f1a;color:#e2e8f0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+  canvas:active{cursor:grabbing}
+  .hud{position:fixed;z-index:10;pointer-events:none}
+  .panel{pointer-events:auto;background:rgba(12,18,32,.86);backdrop-filter:blur(10px);border:1px solid rgba(148,163,184,.22);border-radius:10px;padding:10px 12px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+  #top{top:12px;left:12px;max-width:340px}
+  #top h1{margin:0 0 2px;font-size:15px;font-weight:700;color:#f8fafc}
+  #top p{margin:0;font-size:11.5px;color:#94a3b8;line-height:1.35}
+  #ctrl{top:12px;right:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .row{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:600;cursor:pointer}
+  button:hover{background:#334155;border-color:#60a5fa}
+  button.on{background:#2563eb;border-color:#60a5fa;color:#fff}
+  label.tog{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#cbd5e1;cursor:pointer;user-select:none}
+  #legend{bottom:12px;left:12px;font-size:11px;line-height:1.45;max-width:460px}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle;margin-right:4px}
+  #info{bottom:12px;right:12px;font-size:11px;color:#cbd5e1;text-align:right;line-height:1.4}
+  #labels{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+  .lbl{position:absolute;transform:translate(-50%,-100%);background:rgba(12,18,32,.9);border:1px solid rgba(148,163,184,.35);border-radius:5px;padding:2px 6px;font-size:10.5px;font-weight:600;white-space:nowrap;color:#f1f5f9;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+  .lbl small{display:block;font-weight:400;font-size:9px;color:#94a3b8}
+  .lbl::after{content:'';position:absolute;left:50%;top:100%;margin-left:-3px;border:3px solid transparent;border-top-color:rgba(148,163,184,.55)}
+  @media(max-width:700px){#top p,#legend .sub{display:none}#top{max-width:205px}button{padding:4px 7px;font-size:10.5px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+
+<div id="top" class="hud panel">
+  <h1>LEO 2v2 — Realistic 7×9 cm Perfboard</h1>
+  <p>Drag to orbit · Scroll to zoom · Right-drag/shift-drag to pan.<br>
+  Click <b>Bottom (Solder)</b> or turn on <b>X-Ray PCB</b> to inspect every tiny solder wire, bridge &amp; glossy fillet.<br>
+  <b>Only the ESP32 unplugs</b> (female headers); all thin wires solder directly with hot-glue strain relief.</p>
+</div>
+
+<div id="ctrl" class="hud">
+  <div class="panel row">
+    <button data-v="iso" class="on">3/4 Top</button>
+    <button data-v="top">Top</button>
+    <button data-v="bot">Bottom (Solder)</button>
+    <button data-v="close">Close-Up Solder</button>
+    <button data-v="side">Side (USB)</button>
+    <button data-v="torso">Torso Fit</button>
+  </div>
+  <div class="panel row" style="gap:10px">
+    <label class="tog"><input type="checkbox" id="xray"> X-Ray PCB</label>
+    <label class="tog"><input type="checkbox" id="wires" checked> Wires</label>
+    <label class="tog"><input type="checkbox" id="glue" checked> Hot Glue</label>
+    <label class="tog"><input type="checkbox" id="labelsOn" checked> Labels</label>
+    <label class="tog"><input type="checkbox" id="offboard"> Off-Board</label>
+    <label class="tog"><input type="checkbox" id="shell"> Torso Box</label>
+  </div>
+</div>
+
+<div id="legend" class="hud panel">
+  <div><span class="sw" style="background:#ef4444"></span><b>12V BAT+</b> (18 AWG) &nbsp;
+       <span class="sw" style="background:#38bdf8"></span><b>GND</b> (bus) &nbsp;
+       <span class="sw" style="background:#facc15"></span><b>3.3V</b> &nbsp;
+       <span class="sw" style="background:#fb923c"></span><b>5V_P4</b> &nbsp;
+       <span class="sw" style="background:#f472b6"></span><b>5V_ESP</b></div>
+  <div><span class="sw" style="background:#e2e8f0"></span><b>Bare tinned solder wire</b> (hug PCB) &nbsp;
+       <span class="sw" style="background:#d4af37"></span><b>Gold pad</b> &nbsp;
+       <span class="sw" style="background:#94a3b8"></span><b>Kynar wrap / crossover</b></div>
+  <div class="sub" style="color:#94a3b8;margin-top:3px">Keep <b>5V_P4</b> and <b>5V_ESP</b> separate (share GND only). UBEC 6V &amp; XY-160D high current stay <b>off</b> this board!</div>
+</div>
+
+<div id="info" class="hud panel">
+  <b>Board:</b> 90 mm (Y) × 70 mm (X) FR4<br>
+  <b>Solder joints:</b> <span id="jCount">0</span> shiny fillets<br>
+  <b>Tiny wire links:</b> <span id="wCount">0</span> underside + top staples
+</div>
+
+<script>
+(()=>{
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl', {antialias:true, alpha:false});
+if(!gl){ document.body.innerHTML='<p style="padding:20px">WebGL required. Open in Chrome or Edge.</p>'; return; }
+
+// ---- Math ----
+const m4 = {
+  mul:(a,b)=>{const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)o[j*4+i]=a[i]*b[j*4]+a[4+i]*b[j*4+1]+a[8+i]*b[j*4+2]+a[12+i]*b[j*4+3];return o;},
+  persp:(f,asp,n,far)=>{const t=1/Math.tan(f/2),o=new Float32Array(16);o[0]=t/asp;o[5]=t;o[10]=(far+n)/(n-far);o[11]=-1;o[14]=2*far*n/(n-far);return o;},
+  look:(e,c,u)=>{
+    const z0=e[0]-c[0],z1=e[1]-c[1],z2=e[2]-c[2],zl=Math.hypot(z0,z1,z2)||1,zx=z0/zl,zy=z1/zl,zz=z2/zl;
+    let x0=u[1]*zz-u[2]*zy,x1=u[2]*zx-u[0]*zz,x2=u[0]*zy-u[1]*zx,xl=Math.hypot(x0,x1,x2)||1;x0/=xl;x1/=xl;x2/=xl;
+    const y0=zy*x2-zz*x1,y1=zz*x0-zx*x2,y2=zx*x1-zy*x0;
+    return new Float32Array([x0,y0,zx,0, x1,y1,zy,0, x2,y2,zz,0,
+      -(x0*e[0]+x1*e[1]+x2*e[2]),-(y0*e[0]+y1*e[1]+y2*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1]);
+  },
+  proj:(m,p)=>{
+    const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12];
+    const y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13];
+    const z=m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14];
+    const w=m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+    return [x/w,y/w,z/w,w];
+  }
+};
+
+// ---- Enhanced 3-point studio metallic shader ----
+const vs=`attribute vec3 aP,aN; attribute vec2 aU; uniform mat4 uVP;
+varying vec3 vN,vP; varying vec2 vU;
+void main(){ vP=aP; vN=aN; vU=aU; gl_Position=uVP*vec4(aP,1.0); }`;
+const fs=`precision mediump float;
+uniform vec4 uC; uniform float uS,uShin,uMetal,uTex,uEmis; uniform vec3 uE; uniform sampler2D uMap;
+varying vec3 vN,vP; varying vec2 vU;
+void main(){
+  vec3 n=normalize(vN);
+  if(!gl_FrontFacing) n=-n;
+  vec3 base=uTex>0.5 ? texture2D(uMap,vU).rgb : uC.rgb;
+  vec3 v=normalize(uE-vP);
+  // 3 studio lights (top key, underside bench bounce, warm rim)
+  vec3 l1=normalize(vec3(0.45,0.88,0.52));
+  vec3 l2=normalize(vec3(-0.35,-0.92,0.40));
+  vec3 l3=normalize(vec3(-0.75,0.35,-0.65));
+  float d1=max(dot(n,l1),0.0)*0.78;
+  float d2=max(dot(n,l2),0.0)*0.68;
+  float d3=max(dot(n,l3),0.0)*0.32;
+  vec3 h1=normalize(l1+v), h2=normalize(l2+v), h3=normalize(l3+v);
+  float sp=(pow(max(dot(n,h1),0.0),uShin)*0.65 +
+            pow(max(dot(n,h2),0.0),uShin)*0.58 +
+            pow(max(dot(n,h3),0.0),uShin)*0.28)*uS;
+  float fres=pow(1.0-max(dot(n,v),0.0),3.0)*0.18*uMetal;
+  vec3 diffTint=mix(base, vec3(0.95,0.97,1.0), 0.12*uMetal);
+  vec3 col=base*(0.24+d1+d2+d3) + diffTint*sp + vec3(0.85,0.92,1.0)*fres + base*uEmis;
+  gl_FragColor=vec4(col,uC.a);
+}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o;}
+const pg=gl.createProgram();
+gl.attachShader(pg,sh(gl.VERTEX_SHADER,vs));
+gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,fs));
+gl.linkProgram(pg);
+gl.useProgram(pg);
+const loc={
+  aP:gl.getAttribLocation(pg,'aP'), aN:gl.getAttribLocation(pg,'aN'), aU:gl.getAttribLocation(pg,'aU'),
+  uVP:gl.getUniformLocation(pg,'uVP'), uC:gl.getUniformLocation(pg,'uC'),
+  uS:gl.getUniformLocation(pg,'uS'), uShin:gl.getUniformLocation(pg,'uShin'),
+  uMetal:gl.getUniformLocation(pg,'uMetal'), uTex:gl.getUniformLocation(pg,'uTex'),
+  uEmis:gl.getUniformLocation(pg,'uEmis'), uE:gl.getUniformLocation(pg,'uE'),
+  uMap:gl.getUniformLocation(pg,'uMap')
+};
+
+// ---- Geometry builder ----
+class Builder {
+  constructor(){ this.p=[]; this.n=[]; this.u=[]; }
+  tri(a,b,c,n,ua=[0,0],ub=[0,0],uc=[0,0]){
+    this.p.push(...a,...b,...c); this.n.push(...n,...n,...n); this.u.push(...ua,...ub,...uc);
+  }
+  quad(a,b,c,d,n,ua=[0,0],ub=[1,0],uc=[1,1],ud=[0,1]){
+    this.tri(a,b,c,n,ua,ub,uc); this.tri(a,c,d,n,ua,uc,ud);
+  }
+  box(x0,y0,z0,x1,y1,z1){
+    this.quad([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0]);
+    this.quad([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]);
+    this.quad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]);
+    this.quad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]);
+    this.quad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]);
+    this.quad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]);
+  }
+  cyl(a,b,r1,r2=r1,seg=10,caps=true){
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=Math.hypot(dx,dy,dz);
+    if(len<1e-4)return;
+    const z=[dx/len,dy/len,dz/len];
+    const ref=Math.abs(z[1])<0.9?[0,1,0]:[1,0,0];
+    let ux=ref[1]*z[2]-ref[2]*z[1],uy=ref[2]*z[0]-ref[0]*z[2],uz=ref[0]*z[1]-ref[1]*z[0];
+    const ul=Math.hypot(ux,uy,uz); ux/=ul;uy/=ul;uz/=ul;
+    const v=[z[1]*uz-z[2]*uy,z[2]*ux-z[0]*uz,z[0]*uy-z[1]*ux];
+    const ring=(p,r)=>Array.from({length:seg},(_,i)=>{
+      const t=i/seg*Math.PI*2,cs=Math.cos(t),sn=Math.sin(t);
+      return [p[0]+r*(ux*cs+v[0]*sn), p[1]+r*(uy*cs+v[1]*sn), p[2]+r*(uz*cs+v[2]*sn)];
+    });
+    const A=ring(a,r1),B=ring(b,r2);
+    for(let i=0;i<seg;i++){
+      const j=(i+1)%seg;
+      const t=(i+0.5)/seg*Math.PI*2,cs=Math.cos(t),sn=Math.sin(t);
+      const nn=[ux*cs+v[0]*sn, uy*cs+v[1]*sn, uz*cs+v[2]*sn];
+      this.quad(A[i],B[i],B[j],A[j],nn);
+      if(caps && r1>0.01) this.tri(a,A[j],A[i],[-z[0],-z[1],-z[2]]);
+      if(caps && r2>0.01) this.tri(b,B[i],B[j],z);
+    }
+  }
+  fillet(x,z,down=true){
+    // Smooth glossy solder meniscus (3-ring concave fillet!)
+    const s = down ? -1 : 1;
+    const y0 = down ? 0 : 1.6;
+    const r = down ? [1.06, 0.78, 0.50, 0.30] : [0.78, 0.52, 0.34];
+    const h = down ? [0, 0.28, 0.72, 1.08] : [0, 0.22, 0.50];
+    for(let i=0;i<r.length-1;i++){
+      this.cyl([x, y0 + s*h[i], z], [x, y0 + s*h[i+1], z], r[i], r[i+1], 10, i===r.length-2);
+    }
+  }
+  bridge(x1,z1,x2,z2,y=-0.22,r=0.58){
+    // Glossy solder bridge joining two adjacent pads
+    this.cyl([x1,y,z1],[x2,y,z2],r,r,8,true);
+    this.sphere([x1,y,z1],r*1.02,5);
+    this.sphere([x2,y,z2],r*1.02,5);
+  }
+  sphere(c,r,seg=5,sy=1){
+    for(let i=0;i<seg;i++){
+      const a=i/seg*Math.PI,b=(i+1)/seg*Math.PI;
+      for(let j=0;j<seg*2;j++){
+        const p=j/(seg*2)*Math.PI*2,q=(j+1)/(seg*2)*Math.PI*2;
+        const pt=(t,ph)=>[c[0]+r*Math.sin(t)*Math.cos(ph),c[1]+r*sy*Math.cos(t),c[2]+r*Math.sin(t)*Math.sin(ph)];
+        const v1=pt(a,p),v2=pt(b,p),v3=pt(b,q),v4=pt(a,q);
+        const mid=[(a+b)/2,(p+q)/2];
+        const nn=[Math.sin(mid[0])*Math.cos(mid[1]),Math.cos(mid[0])/sy,Math.sin(mid[0])*Math.sin(mid[1])];
+        this.quad(v1,v2,v3,v4,nn);
+      }
+    }
+  }
+  tube(pts,r,seg=7){
+    for(let i=0;i<pts.length-1;i++){
+      this.cyl(pts[i],pts[i+1],r,r,seg,i===0||i===pts.length-2);
+      if(i>0 && i<pts.length-1) this.sphere(pts[i],r,4);
+    }
+  }
+  upload(col, spec=0.18, shin=36, metal=0, alpha=1.0, layer='main', tex=null, emis=0){
+    const mk=(arr)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);return b;};
+    return {p:mk(this.p),n:mk(this.n),u:mk(this.u),cnt:this.p.length/3,col:[...col,alpha],spec,shin,metal,layer,tex,emis};
+  }
+}
+
+const hex = h => [parseInt(h.slice(1,3),16)/255, parseInt(h.slice(3,5),16)/255, parseInt(h.slice(5,7),16)/255];
+
+// ---- Board coordinate grid (90 x 70 mm, 34 x 26 holes @ 2.54 mm) ----
+const gx = c => -45 + 3.05 + c * 2.54;
+const gz = r =>  35 - (3.25 + r * 2.54);
+const meshes = [];
+const labels = [];
+const add = (col, spec, shin, metal, alpha, layer, fn, tex=null, emis=0) => {
+  const b = new Builder(); fn(b);
+  if(b.p.length) meshes.push(b.upload(hex(col), spec, shin, metal, alpha, layer, tex, emis));
+};
+const addLabel = (pos, title, sub='', layer='main') => labels.push({pos, title, sub, layer});
+
+// Shared solder builder (so all ~95 fillets merge into one blazing-fast glossy draw call!)
+const solderB = new Builder();
+const solderSet = new Set();
+let jointCount = 0;
+function markSolder(c, r, topToo=true){
+  const k = `${c},${r}`;
+  if(solderSet.has(k)) return;
+  solderSet.add(k);
+  const x = gx(c), z = gz(r);
+  solderB.fillet(x, z, true);
+  if(topToo) solderB.fillet(x, z, false);
+  jointCount++;
+}
+function solderPt(x, z, topToo=false){
+  solderB.fillet(x, z, true);
+  if(topToo) solderB.fillet(x, z, false);
+  jointCount++;
+}
+
+// ---- Canvas textures (WebGL1 power-of-two safe with CLAMP_TO_EDGE!) ----
+function mkTex(cv2){
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv2);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const pot=(n)=>(n&(n-1))===0;
+  if(pot(cv2.width) && pot(cv2.height)){
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  }
+  return tex;
+}
+
+function makePcbTex(bottom=false){
+  const W=1024, H=1024;
+  const cv2=document.createElement('canvas'); cv2.width=W; cv2.height=H;
+  const k=cv2.getContext('2d');
+  // KiCad-style glossy emerald solder-mask with subtle fiberglass diagonal sheen
+  const grad=k.createLinearGradient(0,0,W,H);
+  grad.addColorStop(0, bottom?'#0e4a27':'#146334');
+  grad.addColorStop(0.5, bottom?'#135d31':'#1b7840');
+  grad.addColorStop(1, bottom?'#0b3e20':'#11542c');
+  k.fillStyle=grad; k.fillRect(0,0,W,H);
+  k.strokeStyle='rgba(190,255,215,0.05)'; k.lineWidth=1;
+  for(let x=0;x<W;x+=8){k.beginPath();k.moveTo(x,0);k.lineTo(x,H);k.stroke();}
+  for(let y=0;y<H;y+=8){k.beginPath();k.moveTo(0,y);k.lineTo(W,y);k.stroke();}
+  const px=mm=>(mm+45)/90*W;
+  const py=mm=>(mm+35)/70*H;
+  // Subtle raised lighter-green copper traces beneath solder mask (authentic KiCad 3D look!)
+  k.strokeStyle='rgba(92,214,132,0.22)'; k.lineWidth=10; k.lineCap='round'; k.lineJoin='round';
+  k.beginPath();
+  k.moveTo(px(gx(1)),py(gz(2))); k.lineTo(px(gx(31)),py(gz(2))); k.lineTo(px(gx(31)),py(gz(23))); k.lineTo(px(gx(8)),py(gz(23)));
+  k.moveTo(px(gx(19)),py(gz(12))); k.lineTo(px(gx(19)),py(gz(16))); k.lineTo(px(gx(1)),py(gz(16)));
+  k.stroke();
+  // Silkscreen border + row/col numbers (authentic FR4 protoboard!)
+  k.strokeStyle='rgba(248,250,252,0.78)'; k.lineWidth=4;
+  k.strokeRect(10,10,W-20,H-20);
+  k.fillStyle='rgba(241,245,249,0.68)'; k.font='bold 12px monospace'; k.textAlign='center';
+  for(let c=0;c<34;c+=2) k.fillText(String(c+1), px(gx(c)), 26);
+  // Corner plated mounting holes
+  for(const [mx,mz] of [[-41.5,-31.5],[41.5,-31.5],[-41.5,31.5],[41.5,31.5]]){
+    k.beginPath(); k.arc(px(mx),py(mz),24,0,Math.PI*2); k.fillStyle='#e5c158'; k.fill();
+    k.beginPath(); k.arc(px(mx),py(mz),13,0,Math.PI*2); k.fillStyle='#131b2b'; k.fill();
+  }
+  // 34 x 26 double-sided plated HASL/gold rings
+  for(let c=0;c<34;c++) for(let r=0;r<26;r++){
+    const x=px(gx(c)), y=py(gz(r));
+    k.beginPath(); k.ellipse(x,y,9.2,11.8,0,0,Math.PI*2);
+    k.fillStyle=bottom?'#dce2e8':'#e2bd4b'; k.fill();
+    k.beginPath(); k.ellipse(x,y,4.6,5.9,0,0,Math.PI*2); k.fillStyle='#0a140d'; k.fill();
+  }
+  // Subtle rosin-flux amber halo around soldered underside area
+  if(bottom){
+    for(let c=1;c<=32;c++) for(const r of [1,3,12,17,20,24]){
+      const x=px(gx(c)), y=py(gz(r));
+      const rg=k.createRadialGradient(x,y,4,x,y,16);
+      rg.addColorStop(0,'rgba(190,130,45,0.28)'); rg.addColorStop(1,'rgba(190,130,45,0)');
+      k.fillStyle=rg; k.beginPath(); k.arc(x,y,16,0,Math.PI*2); k.fill();
+    }
+    k.save(); k.translate(W/2, H-30); k.scale(1,-1);
+    k.fillStyle='rgba(248,250,252,0.72)'; k.font='bold 24px sans-serif'; k.textAlign='center';
+    k.fillText('UNDERSIDE — TINNED SOLDER WIRE LINKS & BRIDGES', 0, 8);
+    k.restore();
+  } else {
+    k.fillStyle='rgba(248,250,252,0.95)'; k.font='bold 18px sans-serif'; k.textAlign='center';
+    k.fillText('J1: XY-160D CTRL', px(gx(4.5)), py(gz(24))+34);
+    k.fillText('J2: ENC L', px(gx(11.5)), py(gz(24))+34);
+    k.fillText('J3: ENC R', px(gx(16.5)), py(gz(24))+34);
+    k.fillText('J5: FR TOF', px(gx(22)), py(gz(24))+34);
+    k.fillText('J6: FL TOF', px(gx(28)), py(gz(24))+34);
+    k.fillText('J7: P4 HEAD', px(gx(23.5)), py(gz(1))-22);
+    k.fillText('J4: SERVOS', px(gx(29)), py(gz(1))-22);
+    k.fillText('J0: MPU-6050', px(gx(8.5)), py(gz(19.2)));
+    k.fillText('INA219', px(gx(3)), py(gz(15.6)));
+    k.fillText('LEO 2v2  7x9cm  FR4  Adedeji Techs', px(-18), py(32.8));
+    k.setLineDash([7,5]); k.strokeStyle='rgba(167,243,208,0.85)'; k.lineWidth=3;
+    k.strokeRect(px(gx(14.5)), py(gz(22.2)), px(gx(19.5))-px(gx(14.5)), py(gz(19.5))-py(gz(22.2)));
+    k.setLineDash([]);
+    k.font='bold 14px sans-serif'; k.fillStyle='#d1fae5';
+    k.fillText('OPT 4×10k', px(gx(17)), py(gz(20.8)));
+  }
+  return mkTex(cv2);
+}
+
+function makeShieldTex(){
+  const cv2=document.createElement('canvas'); cv2.width=256; cv2.height=256;
+  const k=cv2.getContext('2d');
+  const g=k.createLinearGradient(0,0,256,256);
+  g.addColorStop(0,'#d4d9df'); g.addColorStop(0.5,'#b8c0c8'); g.addColorStop(1,'#9aa4af');
+  k.fillStyle=g; k.fillRect(0,0,256,256);
+  k.strokeStyle='rgba(60,70,85,0.45)'; k.lineWidth=6; k.strokeRect(10,10,236,236);
+  k.fillStyle='#2a3441'; k.font='bold 22px monospace'; k.textAlign='center';
+  k.fillText('ESP-WROOM-32', 128, 108);
+  k.font='14px monospace'; k.fillText('Wi-Fi + BT  2.4GHz', 128, 134);
+  k.fillText('FCC ID: 2AC7Z-ESP32', 128, 162);
+  k.strokeStyle='#334155'; k.lineWidth=3;
+  k.beginPath(); k.arc(128,62,18,0,Math.PI*2); k.stroke();
+  return mkTex(cv2);
+}
+
+function makeInductorTex(label){
+  const cv2=document.createElement('canvas'); cv2.width=128; cv2.height=128;
+  const k=cv2.getContext('2d');
+  k.fillStyle='#2c3540'; k.fillRect(0,0,128,128);
+  k.strokeStyle='#475569'; k.lineWidth=6; k.strokeRect(6,6,116,116);
+  k.fillStyle='#cbd5e1'; k.font='bold 42px monospace'; k.textAlign='center';
+  k.fillText(label, 64, 78);
+  return mkTex(cv2);
+}
+
+function makeMpuTex(){
+  const cv2=document.createElement('canvas'); cv2.width=256; cv2.height=256;
+  const k=cv2.getContext('2d');
+  k.fillStyle='#1e40af'; k.fillRect(0,0,256,256);
+  k.strokeStyle='rgba(255,255,255,0.82)'; k.lineWidth=4; k.strokeRect(8,8,240,240);
+  k.fillStyle='#fff'; k.font='bold 24px monospace'; k.textAlign='center';
+  k.fillText('GY-521', 150, 48);
+  k.font='bold 18px monospace'; k.fillText('MPU-6050', 150, 224);
+  // X / Y axis arrows
+  k.strokeStyle='#f8fafc'; k.lineWidth=4;
+  k.beginPath(); k.moveTo(196,154); k.lineTo(234,154); k.moveTo(196,154); k.lineTo(196,98); k.stroke();
+  k.font='bold 18px sans-serif'; k.fillText('X', 238, 160); k.fillText('Y', 196, 86);
+  k.font='bold 14px monospace'; k.textAlign='left';
+  ['VCC','GND','SCL','SDA'].forEach((t,i)=>k.fillText(t, 24, 58+i*46));
+  return mkTex(cv2);
+}
+
+function makeEspTopTex(){
+  const cv2=document.createElement('canvas'); cv2.width=512; cv2.height=256;
+  const k=cv2.getContext('2d');
+  k.fillStyle='#1c2533'; k.fillRect(0,0,512,256);
+  k.strokeStyle='rgba(255,255,255,0.28)'; k.lineWidth=2; k.strokeRect(4,4,504,248);
+  k.fillStyle='rgba(248,250,252,0.88)'; k.font='bold 11px monospace'; k.textAlign='center';
+  const topL=['5V','11','10','9','13','GND','12','14','27','26','25','33','32','35','34','39','36','EN','3V3'];
+  const botL=['CLK','SD0','CMD','15','2','0','4','16','17','5','18','19','GND','21','RX0','TX0','22','23','GND'];
+  for(let i=0;i<19;i++){
+    const x=42+i*23.5;
+    k.fillText(topL[i], x, 22);
+    k.fillText(botL[i], x, 242);
+  }
+  k.font='bold 18px sans-serif'; k.fillStyle='#cbd5e1';
+  k.fillText('NodeMCU-32S', 175, 134);
+  return mkTex(cv2);
+}
+
+function makeInaTex(){
+  const cv2=document.createElement('canvas'); cv2.width=256; cv2.height=256;
+  const k=cv2.getContext('2d');
+  k.fillStyle='#5b21b6'; k.fillRect(0,0,256,256);
+  k.strokeStyle='rgba(255,255,255,0.82)'; k.lineWidth=4; k.strokeRect(8,8,240,240);
+  k.fillStyle='#fff'; k.font='bold 26px monospace'; k.textAlign='center';
+  k.fillText('INA219', 128, 46);
+  k.font='bold 15px monospace'; k.fillStyle='#ede9fe';
+  k.fillText('ADDR: 0x40', 128, 72);
+  k.fillText('R100 = 3.2A MAX', 128, 200);
+  k.font='bold 13px monospace'; k.fillStyle='#fde68a';
+  k.fillText('VCC GND SCL SDA', 128, 232);
+  return mkTex(cv2);
+}
+
+const topTex=makePcbTex(false), botTex=makePcbTex(true);
+const shieldTex=makeShieldTex(), indTex=makeInductorTex('4R7'), mpuTex=makeMpuTex(), espTex=makeEspTopTex(), inaTex=makeInaTex();
+
+// ---- 1. Main PCB ----
+add('#165b31', 0.25, 42, 0, 1.0, 'pcb', b=>b.quad([-45,1.6,35],[45,1.6,35],[45,1.6,-35],[-45,1.6,-35],[0,1,0],[0,1],[1,1],[1,0],[0,0]), topTex);
+add('#124927', 0.28, 48, 0, 1.0, 'pcb', b=>b.quad([-45,0,-35],[45,0,-35],[45,0,35],[-45,0,35],[0,-1,0],[0,0],[1,0],[1,1],[0,1]), botTex);
+add('#a3b18a', 0.12, 16, 0, 1.0, 'pcb', b=>{
+  b.quad([-45,0,35],[45,0,35],[45,1.6,35],[-45,1.6,35],[0,0,1]);
+  b.quad([45,0,-35],[-45,0,-35],[-45,1.6,-35],[45,1.6,-35],[0,0,-1]);
+  b.quad([45,0,35],[45,0,-35],[45,1.6,-35],[45,1.6,35],[1,0,0]);
+  b.quad([-45,0,-35],[-45,0,35],[-45,1.6,35],[-45,1.6,-35],[-1,0,0]);
+});
+// 4x M3 brass hex standoffs + slotted steel top screws
+add('#d4af37', 0.9, 64, 0.9, 1.0, 'main', b=>{
+  for(const [mx,mz] of [[-41.5,-31.5],[41.5,-31.5],[-41.5,31.5],[41.5,31.5]])
+    b.cyl([mx,-6.0,mz],[mx,0,mz],2.9,2.9,6);
+});
+add('#cbd5e1', 0.95, 78, 0.9, 1.0, 'main', b=>{
+  for(const [mx,mz] of [[-41.5,-31.5],[41.5,-31.5],[-41.5,31.5],[41.5,31.5]])
+    b.cyl([mx,1.6,mz],[mx,3.2,mz],2.6,2.6,10);
+});
+
+// ---- 2. ESP32 NodeMCU-32S (38-pin on female headers) ----
+const ex0=gx(0.5), ex1=gx(19.5), ez0=gz(12.5), ez1=gz(2.5);
+add('#14161a', 0.2, 24, 0, 1.0, 'main', b=>{
+  b.box(gx(1)-1.3, 1.6, gz(12)-1.25, gx(19)+1.3, 10.1, gz(12)+1.25);
+  b.box(gx(1)-1.3, 1.6, gz(3)-1.25,  gx(19)+1.3, 10.1, gz(3)+1.25);
+});
+add('#eab308', 0.92, 72, 0.9, 1.0, 'main', b=>{
+  for(let c=1;c<=19;c++){
+    b.cyl([gx(c),-1.1,gz(12)],[gx(c),10.2,gz(12)],0.33,0.33,6);
+    b.cyl([gx(c),-1.1,gz(3)], [gx(c),10.2,gz(3)], 0.33,0.33,6);
+    markSolder(c, 12, false);
+    markSolder(c, 3, false);
+  }
+});
+// ESP32 PCB w/ silkscreen pin labels on top
+add('#171f2b', 0.25, 34, 0, 1.0, 'main', b=>{
+  b.box(ex0-1.2, 10.1, ez0-0.5, ex1+1.5, 11.65, ez1+0.5);
+  b.quad([ex0-1.2,11.71,ez1+0.5],[ex1+1.5,11.71,ez1+0.5],[ex1+1.5,11.71,ez0-0.5],[ex0-1.2,11.71,ez0-0.5],[0,1,0],[0,1],[1,1],[1,0],[0,0]);
+}, espTex);
+// ESP-WROOM-32 shield with laser-etched label texture
+add('#c8d0d8', 0.95, 86, 0.95, 1.0, 'main', b=>{
+  b.box(gx(10.5), 11.7, gz(10.4), gx(17.1), 14.88, gz(4.6));
+});
+add('#c8d0d8', 0.9, 72, 0.9, 1.0, 'main', b=>{
+  b.quad([gx(10.5),14.91,gz(4.6)],[gx(17.1),14.91,gz(4.6)],[gx(17.1),14.91,gz(10.4)],[gx(10.5),14.91,gz(10.4)],[0,1,0],[0,1],[1,1],[1,0],[0,0]);
+}, shieldTex);
+// Real Wi-Fi meander PCB antenna trace (gold)
+add('#eab308', 0.9, 64, 0.85, 1.0, 'main', b=>{
+  const x0a=gx(17.55), x1a=gx(19.15), za=gz(9.7), zb=gz(5.3);
+  const w=0.35;
+  b.tube([[x0a,11.82,za],[x0a,11.82,zb],[x0a+0.9,11.82,zb],[x0a+0.9,11.82,za-0.9],
+          [x0a+1.8,11.82,za-0.9],[x0a+1.8,11.82,zb],[x0a+2.7,11.82,zb],[x0a+2.7,11.82,za],
+          [x1a,11.82,za],[x1a,11.82,zb]], 0.2, 5);
+});
+// Micro-USB brushed steel shell with dark recessed opening
+add('#e2e8f0', 0.95, 86, 0.95, 1.0, 'main', b=>b.box(ex0-2.8, 11.7, gz(8.8), ex0+3.5, 14.55, gz(6.2)));
+add('#090c12', 0.1, 10, 0, 1.0, 'main', b=>b.box(ex0-2.9, 12.15, gz(8.4), ex0-2.0, 14.1, gz(6.6)));
+// EN/BOOT buttons, CP2102, AMS1117 w/ silver gull-wing legs
+add('#111827', 0.25, 28, 0, 1.0, 'main', b=>{
+  b.box(gx(3.8), 11.7, gz(10.3), gx(5.4), 12.5, gz(8.9));
+  b.box(gx(3.8), 11.7, gz(6.1),  gx(5.4), 12.5, gz(4.7));
+  b.box(gx(6.2), 11.7, gz(8.6),  gx(8.2), 12.6, gz(6.4));
+  b.box(gx(4.5), 11.7, gz(11.3), gx(6.6), 13.0, gz(10.0));
+});
+add('#e2e8f0', 0.95, 80, 0.9, 1.0, 'main', b=>{
+  b.cyl([gx(4.6),12.5,gz(9.6)],[gx(4.6),13.1,gz(9.6)],0.55,0.55,8);
+  b.cyl([gx(4.6),12.5,gz(5.4)],[gx(4.6),13.1,gz(5.4)],0.55,0.55,8);
+  for(let i=0;i<3;i++) b.box(gx(4.65+i*0.65), 11.7, gz(11.6), gx(4.9+i*0.65), 12.1, gz(11.2));
+});
+// Glowing red power LED
+add('#ff3b30', 0.6, 48, 0, 1.0, 'main', b=>b.box(gx(2.2), 11.7, gz(10.2), gx(3.0), 12.3, gz(9.5)), null, 0.85);
+addLabel([(ex0+ex1)/2, 16.5, (ez0+ez1)/2], 'ESP32 NodeMCU-32S', '38-pin • removable headers (USB ←)');
+
+// ---- 3. Two Mini560 5V Bucks ----
+function mini560(c1, r1, c2, r2, title, sub, outCol){
+  const x0=gx(c1)-1.2, x1=gx(c2)+1.2, z0=gz(r2)-1.2, z1=gz(r1)+1.2;
+  const mx=(x0+x1)/2, mz=(z0+z1)/2;
+  // Tinned pins straight into perfboard + glossy solder fillets!
+  const pins=[[c1+1,r1+1],[c1+1,r2-1],[c2-1,r1+1],[c2-1,r2-1]];
+  add('#e2e8f0', 0.95, 86, 0.9, 1.0, 'main', b=>{
+    for(const [c,r] of pins){
+      b.cyl([gx(c),-1.1,gz(r)],[gx(c),5.8,gz(r)],0.48,0.48,7);
+      markSolder(c, r, true);
+    }
+  });
+  add('#15803d', 0.25, 38, 0, 1.0, 'main', b=>b.box(x0, 4.4, z0, x1, 5.6, z1));
+  add('#334155', 0.35, 32, 0.2, 1.0, 'main', b=>b.box(mx-1.0, 5.6, mz-5.2, mx+9.2, 9.95, mz+5.2));
+  add('#334155', 0.3, 28, 0.2, 1.0, 'main', b=>b.quad([mx-1.0,10.0,mz+5.2],[mx+9.2,10.0,mz+5.2],[mx+9.2,10.0,mz-5.2],[mx-1.0,10.0,mz-5.2],[0,1,0],[0,1],[1,1],[1,0],[0,0]), indTex);
+  add('#0f172a', 0.22, 24, 0, 1.0, 'main', b=>b.box(mx-8.5, 5.6, mz-2.5, mx-3.5, 6.85, mz+2.5));
+  // SMD ceramic caps w/ shiny silver ends
+  add('#c28740', 0.35, 36, 0, 1.0, 'main', b=>{
+    b.box(x0+2.0, 5.6, mz-5.5, x0+4.6, 7.6, mz-2.2);
+    b.box(x0+2.0, 5.6, mz+2.2, x0+4.6, 7.6, mz+5.5);
+  });
+  add('#e2e8f0', 0.92, 80, 0.9, 1.0, 'main', b=>{
+    b.box(x0+1.8, 5.6, mz-5.6, x0+2.2, 7.62, mz-2.1);
+    b.box(x0+4.4, 5.6, mz-5.6, x0+4.8, 7.62, mz-2.1);
+    b.box(x0+1.8, 5.6, mz+2.1, x0+2.2, 7.62, mz+5.6);
+    b.box(x0+4.4, 5.6, mz+2.1, x0+4.8, 7.62, mz+5.6);
+  });
+  add(outCol, 0.35, 32, 0, 1.0, 'main', b=>b.box(x0-0.2, 5.6, z0+2, x0+1.3, 6.25, z1-2));
+  add('#22c55e', 0.6, 48, 0, 1.0, 'main', b=>b.box(x0+3.0, 5.6, mz-0.8, x0+3.8, 6.1, mz+0.8), null, 0.7);
+  addLabel([mx, 11.8, mz], title, sub);
+}
+mini560(21, 5, 31, 11, 'Mini560 #1 (5V P4)', 'Head ONLY • 29×18 mm', '#fb923c');
+mini560(21, 13, 31, 19, 'Mini560 #2 (5V ESP)', 'Base + MPU • 29×18 mm', '#f472b6');
+
+// ---- 4. J0: MPU-6050 4-pin direct wire pad (MPU itself bolts RIGIDLY to torso!) ----
+{
+  solderGroup(7, 20, ['#f472b6','#38bdf8','#a855f7','#c084fc'], -1);
+  addLabel([gx(8.5), 11.2, gz(20)-2], 'J0: MPU-6050', '4 wires → rigid torso mount', 'wires');
+}
+
+// ---- 5. INA219 I2C Fuel Gauge (25.5 x 22.3 mm, purple PCB, addr 0x40, replaces divider!) ----
+{
+  const x0=gx(0.4), x1=gx(7.8), z0=gz(23.2), z1=gz(16.0);
+  const mx=(x0+x1)/2, mz=(z0+z1)/2;
+  // 4-pin soldered header (VCC=3V3, GND, SCL=22, SDA=21) along inner/front edge
+  add('#e2e8f0', 0.95, 86, 0.92, 1.0, 'main', b=>{
+    for(const c of [1,2,3,4]){ b.cyl([gx(c),-1.1,gz(17)],[gx(c),6.0,gz(17)],0.33,0.33,6); markSolder(c, 17, true); }
+  });
+  // Purple INA219 breakout PCB on 3 mm pin standoffs
+  add('#4c1d95', 0.3, 38, 0, 1.0, 'main', b=>{
+    b.box(x0, 3.8, z0, x1, 5.36, z1);
+    b.quad([x0,5.42,z1],[x1,5.42,z1],[x1,5.42,z0],[x0,5.42,z0],[0,1,0],[0,1],[1,1],[1,0],[0,0]);
+  }, inaTex);
+  // Black R100 (0.1 ohm) shunt resistor + SOT-23/SOIC-8 INA219 chip
+  add('#111827', 0.25, 28, 0, 1.0, 'main', b=>{
+    b.box(mx-4.2, 5.42, mz-1.8, mx+4.2, 6.9, mz+1.8); // R100 shunt
+    b.box(mx-2.5, 5.42, mz+2.4, mx+2.5, 6.4, mz+5.2); // INA219 IC
+  });
+  add('#e2e8f0', 0.95, 86, 0.95, 1.0, 'main', b=>{
+    b.box(mx-4.5, 5.42, mz-1.9, mx-3.8, 6.92, mz+1.9);
+    b.box(mx+3.8, 5.42, mz-1.9, mx+4.5, 6.92, mz+1.9);
+  });
+  // Green 2-pin VIN+ / VIN- screw terminal block on INA219 (3S BAT+ sense!)
+  add('#16a34a', 0.3, 38, 0, 1.0, 'main', b=>b.box(x0+2.0, 5.42, z0+0.6, x1-2.0, 11.4, z0+6.6));
+  add('#e2e8f0', 0.95, 86, 0.95, 1.0, 'main', b=>{
+    b.cyl([mx-2.8,11.4,z0+3.6],[mx-2.8,12.0,z0+3.6],1.4,1.4,10);
+    b.cyl([mx+2.8,11.4,z0+3.6],[mx+2.8,12.0,z0+3.6],1.4,1.4,10);
+  });
+  addLabel([mx, 17.5, mz+4], 'INA219 (0x40)', 'Fuel gauge • R100=3.2A max');
+}
+
+// ---- 6. J8: 2-pin blue screw terminal (recessed tunnels + slotted brass screws) ----
+{
+  const x0=gx(31.2), x1=gx(33.2), z0=gz(16.8), z1=gz(13.2);
+  add('#0284c7', 0.3, 38, 0, 1.0, 'main', b=>b.box(x0, 1.6, z0, x1, 11.4, z1));
+  add('#09101a', 0.1, 10, 0, 1.0, 'main', b=>{
+    b.box(x1-0.2, 3.2, gz(16)-1.3, x1+0.1, 7.6, gz(16)+1.3);
+    b.box(x1-0.2, 3.2, gz(14)-1.3, x1+0.1, 7.6, gz(14)+1.3);
+  });
+  add('#e2e8f0', 0.95, 86, 0.95, 1.0, 'main', b=>{
+    for(const r of [16,14]){
+      b.cyl([gx(32.2),11.4,gz(r)],[gx(32.2),12.0,gz(r)],1.75,1.75,12);
+      b.cyl([gx(32),-1.2,gz(r)],[gx(32),1.6,gz(r)],0.58,0.58,7);
+      markSolder(32, r, false);
+    }
+  });
+  add('#1e293b', 0.1, 12, 0, 1.0, 'main', b=>{
+    b.box(gx(32.2)-1.6, 11.98, gz(16)-0.28, gx(32.2)+1.6, 12.12, gz(16)+0.28);
+    b.box(gx(32.2)-1.6, 11.98, gz(14)-0.28, gx(32.2)+1.6, 12.12, gz(14)+0.28);
+  });
+  addLabel([gx(32.2), 14.2, gz(15)], 'J8: 12V IN', '18 AWG screw term');
+}
+
+// ---- 7. Direct-soldered wires (J1–J7) + translucent hot-glue strain relief ----
+function solderGroup(cStart, r, cols, dz){
+  for(let i=0;i<cols.length;i++){
+    const c=cStart+i, x=gx(c), z=gz(r);
+    markSolder(c, r, true);
+    // Exposed stripped tinned wire entering solder joint
+    add('#e2e8f0', 0.95, 84, 0.92, 1.0, 'wires', b=>b.cyl([x,-1.0,z],[x,3.2,z],0.36,0.32,6));
+    // Smooth insulated wire exiting board edge
+    add(cols[i], 0.32, 34, 0, 1.0, 'wires', b=>b.tube([
+      [x,3.0,z], [x,6.2,z], [x,7.6,z+dz*6], [x,6.2,z+dz*17]
+    ],0.62,7));
+  }
+  // Translucent hot-glue bead holding wire bundle down against vibration
+  add('#f1f5f9', 0.5, 52, 0, 0.42, 'glue', b=>{
+    for(let i=0;i<cols.length-1;i++){
+      b.sphere([gx(cStart+i+0.5), 2.35, gz(r)+dz*1.2], 1.9, 5, 0.62);
+    }
+  });
+}
+solderGroup(1, 24, ['#22d3ee','#06b6d4','#0891b2','#22d3ee','#06b6d4','#0891b2','#facc15','#38bdf8'], -1);
+solderGroup(10,24, ['#facc15','#38bdf8','#4ade80','#22c55e'], -1);
+solderGroup(15,24, ['#facc15','#38bdf8','#4ade80','#22c55e'], -1);
+solderGroup(20,24, ['#facc15','#38bdf8','#c084fc','#a855f7','#e879f9'], -1);
+solderGroup(26,24, ['#facc15','#38bdf8','#c084fc','#a855f7','#e879f9'], -1);
+solderGroup(22, 1, ['#fb923c','#38bdf8','#f59e0b','#fdba74'], 1);
+solderGroup(28, 1, ['#a78bfa','#8b5cf6','#38bdf8'], 1);
+// J8 heavy 18 AWG wires exiting right
+add('#ef4444', 0.28, 28, 0, 1.0, 'wires', b=>b.tube([[gx(33.1),5.8,gz(16)],[49,5.8,gz(16)],[57,4.2,gz(16)]],1.2,8));
+add('#1e293b', 0.25, 24, 0, 1.0, 'wires', b=>b.tube([[gx(33.1),5.8,gz(14)],[49,5.8,gz(14)],[57,4.2,gz(14)]],1.2,8));
+
+addLabel([gx(4.5), 10.5, gz(24)-10], 'J1: XY-160D', '8 direct wires', 'wires');
+addLabel([gx(14.0), 10.5, gz(24)-10], 'J2/J3: Encoders', '3.3V only', 'wires');
+addLabel([gx(25.0), 10.5, gz(24)-10], 'J5/J6: Lasers', 'I2C + XSHUT', 'wires');
+addLabel([gx(23.5), 10.5, gz(1)+10], 'J7: P4 Head', '5V_P4 + UART', 'wires');
+addLabel([gx(29.0), 10.5, gz(1)+10], 'J4: Servos', 'sig + GND only', 'wires');
+
+// ---- 8. REALISTIC TINY SOLDER WIRE LINKS, BRIDGES & TOP STAPLES ----
+let wireLinkCount = 0;
+const tinLinksB = new Builder();
+const colorWires = {};
+const pushColorWire = (col, pts, r) => {
+  if(!colorWires[col]) colorWires[col] = new Builder();
+  colorWires[col].tube(pts, r, 7);
+  wireLinkCount++;
+};
+
+// Bare tinned solder wire hugging PCB underside (y = -0.52 to -0.82)
+function tinLink(c1,r1,c2,r2,dy=-0.58,r=0.29){
+  const x1=gx(c1), z1=gz(r1), x2=gx(c2), z2=gz(r2);
+  // Subtle diagonal bend like real hand-laid tinned bus wire
+  const midz = z1 + (z2-z1)*0.5;
+  tinLinksB.tube([[x1,-0.25,z1],[x1,dy,z1],[x1,dy,midz],[x2,dy,midz],[x2,dy,z2],[x2,-0.25,z2]], r, 6);
+  solderPt(x1, z1, false); solderPt(x2, z2, false);
+  wireLinkCount++;
+}
+// Short solder bridges between neighboring pads
+function padBridge(c1,r1,c2,r2){
+  solderB.bridge(gx(c1),gz(r1),gx(c2),gz(r2),-0.26,0.56);
+  wireLinkCount++;
+}
+// Top-side U-shaped metal staple jumper (classic perfboard look!)
+function topStaple(c1,r1,c2,r2){
+  const x1=gx(c1), z1=gz(r1), x2=gx(c2), z2=gz(r2);
+  tinLinksB.tube([[x1,0,z1],[x1,2.6,z1],[x2,2.6,z2],[x2,0,z2]], 0.27, 6);
+  markSolder(c1,r1,true); markSolder(c2,r2,true);
+  wireLinkCount++;
+}
+
+// --- Heavy Power Buses (underside, layered closely: -1.15 .. -2.1) ---
+// GND shared thick tinned copper bus + cyan insulated distribution wire
+tinLinksB.tube([[gx(1),-1.1,gz(2)],[gx(31),-1.1,gz(2)],[gx(31),-1.1,gz(23)]], 0.50, 7); wireLinkCount++;
+pushColorWire('#38bdf8', [[gx(1),-1.5,gz(2)],[gx(31),-1.5,gz(2)]], 0.58);
+pushColorWire('#38bdf8', [[gx(6),-0.3,gz(12)],[gx(6),-1.5,gz(12)],[gx(6),-1.5,gz(2)]], 0.45);  // ESP p14 GND
+pushColorWire('#38bdf8', [[gx(13),-0.3,gz(3)],[gx(13),-1.5,gz(2)]], 0.45);                     // ESP p32 GND
+pushColorWire('#38bdf8', [[gx(19),-0.3,gz(3)],[gx(19),-1.5,gz(2)]], 0.45);                     // ESP p38 GND
+pushColorWire('#38bdf8', [[gx(32),-0.3,gz(14)],[gx(31),-1.5,gz(14)]], 0.65);                   // J8 GND
+pushColorWire('#38bdf8', [[gx(22),-0.3,gz(10)],[gx(31),-1.5,gz(10)]], 0.48);                   // Mini560 #1 GND
+pushColorWire('#38bdf8', [[gx(22),-0.3,gz(18)],[gx(31),-1.5,gz(18)]], 0.48);                   // Mini560 #2 GND
+pushColorWire('#38bdf8', [[gx(8),-0.3,gz(20)],[gx(8),-1.5,gz(23)],[gx(31),-1.5,gz(23)]], 0.42);// J0 MPU GND
+pushColorWire('#38bdf8', [[gx(2),-0.3,gz(17)],[gx(2),-1.5,gz(23)],[gx(8),-1.5,gz(23)]], 0.42); // INA219 GND
+// Solder-link all J-header GND pads cleanly to the top GND bus!
+for(const c of [8,11,16,21,27]) tinLink(c, 24, c, 23, -0.58, 0.28);
+pushColorWire('#38bdf8', [[gx(8),-0.72,gz(23)],[gx(31),-0.72,gz(23)]], 0.42);
+tinLink(23, 1, 23, 2, -0.52, 0.30); // J7 GND
+tinLink(30, 1, 30, 2, -0.52, 0.30); // J4 GND
+
+// 12V BAT+ (thick red 18 AWG underside!)
+pushColorWire('#ef4444', [[gx(32),-0.3,gz(16)],[gx(32),-2.1,gz(16)],[gx(30),-2.1,gz(16)],[gx(30),-2.1,gz(6)],[gx(30),-0.3,gz(6)]], 0.72);
+pushColorWire('#ef4444', [[gx(30),-2.1,gz(14)],[gx(30),-0.3,gz(14)]], 0.65); // Mini560 #2 IN+
+pushColorWire('#ef4444', [[gx(30),-2.1,gz(16)],[gx(30),-2.1,gz(22)],[gx(3.0),-2.1,gz(22)],[gx(3.0),5.6,gz(22)]], 0.42); // sense lead to INA219 VIN+
+
+// 5V_P4 (orange, SEPARATE!)
+pushColorWire('#fb923c', [[gx(22),-0.3,gz(6)],[gx(22),-1.35,gz(1)],[gx(22),-0.3,gz(1)]], 0.56);
+
+// 5V_ESP (pink)
+pushColorWire('#f472b6', [[gx(22),-0.3,gz(14)],[gx(1),-1.4,gz(14)],[gx(1),-0.3,gz(12)]], 0.52);
+pushColorWire('#f472b6', [[gx(7),-1.4,gz(14)],[gx(7),-1.4,gz(20)],[gx(7),-0.3,gz(20)]], 0.42); // J0 MPU VCC
+
+// 3.3V bus (yellow)
+pushColorWire('#facc15', [[gx(19),-0.3,gz(12)],[gx(19),-1.0,gz(16)],[gx(1),-1.0,gz(16)],[gx(1),-0.3,gz(17)]], 0.44); // INA219 VCC=3.3V
+pushColorWire('#facc15', [[gx(7),-1.0,gz(16)],[gx(7),-0.3,gz(24)]], 0.42);
+for(const c of [10,15,20,26]) tinLink(c, 24, c, 16, -0.95, 0.28);
+
+// --- TINY BARE TINNED SOLDER WIRE LINKS (every single GPIO connection!) ---
+tinLink(11,12, 1,24, -0.52, 0.27); // ENA 25
+tinLink(10,12, 2,24, -0.58, 0.27); // IN1 26
+tinLink(9,12,  3,24, -0.64, 0.27); // IN2 27
+tinLink(8,12,  4,24, -0.70, 0.27); // ENB 14
+tinLink(5,12,  5,24, -0.76, 0.27); // IN3 13
+tinLink(11,3,  6,24, -1.22, 0.25); // IN4 18 (crossover)
+tinLink(15,12, 12,24,-0.54, 0.27); // Enc L 34
+tinLink(14,12, 13,24,-0.60, 0.27); // Enc L 35
+tinLink(17,12, 17,24,-0.54, 0.27); // Enc R 36
+tinLink(16,12, 18,24,-0.60, 0.27); // Enc R 39
+// Servo signal bare wires (G32, G19)
+tinLink(13,12, 28,1, -1.32, 0.26);
+tinLink(12,3,  29,1, -1.28, 0.26);
+// I2C SDA (21) & SCL (22) linked to J0 MPU-6050, INA219 (0x40), and BOTH lasers
+tinLink(14,3,  22,24,-1.18, 0.26);
+tinLink(17,3,  23,24,-1.24, 0.26);
+tinLink(22,24, 28,24,-0.50, 0.24); // SDA laser-to-laser jump
+tinLink(23,24, 29,24,-0.56, 0.24); // SCL laser-to-laser jump
+tinLink(10,20, 22,24,-0.46, 0.24); // J0 MPU SDA jump
+tinLink(9,20,  23,24,-0.52, 0.24); // J0 MPU SCL jump
+tinLink(4,17,  10,20,-0.48, 0.24); // INA219 SDA jump
+tinLink(3,17,  9,20, -0.54, 0.24); // INA219 SCL jump
+// XSHUT (4, 23) + UART (16, 17)
+tinLink(7,3,   24,24,-1.14, 0.25); // XSHUT front (4)
+tinLink(18,3,  30,24,-1.10, 0.25); // XSHUT floor (23)
+tinLink(8,3,   24,1, -0.58, 0.27); // RX2 (16)
+tinLink(9,3,   25,1, -0.64, 0.27); // TX2 (17)
+
+// Tiny silver bare tinned wires + glossy solder fillets pushed into scene
+meshes.push(tinLinksB.upload(hex('#e5e7eb'), 0.98, 92, 0.96, 1.0, 'main'));
+meshes.push(solderB.upload(hex('#e8ecf2'), 1.0, 96, 0.98, 1.0, 'main'));
+for(const [col, bld] of Object.entries(colorWires)){
+  meshes.push(bld.upload(hex(col), 0.34, 34, 0.05, 1.0, 'main'));
+}
+document.getElementById('jCount').textContent = jointCount;
+document.getElementById('wCount').textContent = wireLinkCount;
+
+// ---- 9. Optional OFF-BOARD heavy parts + torso outline ----
+const t2b = (rx,ry,rz)=>[ry, rz-14.5, -(rx+17)];
+add('#0e7a46', 0.28, 34, 0, 1.0, 'offboard', b=>{
+  const p=t2b(-20,0,-46); b.box(p[0]-27.5, p[1]-8, p[2]-27.5, p[0]+27.5, p[1]+8, p[2]+27.5);
+});
+addLabel(t2b(-20,0,-34), 'XY-160D Driver', 'OFF-BOARD (floor, 14/16 AWG)', 'offboard');
+add('#1e40af', 0.28, 34, 0, 1.0, 'offboard', b=>{
+  const p=t2b(11.5,0,-8.5); b.box(p[0]-55, p[1]-12.5, p[2]-17.5, p[0]+55, p[1]+12.5, p[2]+17.5);
+});
+addLabel(t2b(11.5,0,6), '3S LiPo 2200mAh', 'OFF-BOARD (14 AWG + fuse)', 'offboard');
+add('#b91c1c', 0.32, 36, 0, 1.0, 'offboard', b=>b.box(49, -18, -10, 66, -8, 40));
+addLabel([57.5, -5, 15], 'UBEC 6V (5A)', 'OFF-BOARD (on +Y wall, 16 AWG)', 'offboard');
+// MPU-6050 bolted rigidly directly to torso front shelf!
+add('#1d4ed8', 0.28, 38, 0, 1.0, 'offboard', b=>{
+  const p=t2b(-3,0,13.5);
+  b.box(p[0]-10.5, p[1]-1.5, p[2]-8, p[0]+10.5, p[1]+1.5, p[2]+8);
+  b.quad([p[0]-10.5,p[1]+1.56,p[2]+8],[p[0]+10.5,p[1]+1.56,p[2]+8],[p[0]+10.5,p[1]+1.56,p[2]-8],[p[0]-10.5,p[1]+1.56,p[2]-8],[0,1,0],[0,1],[1,1],[1,0],[0,0]);
+}, mpuTex);
+addLabel(t2b(-3,0,19), 'MPU-6050 (on torso)', 'Rigid flat mount → J0', 'offboard');
+add('#0f172a', 0.45, 42, 0.1, 1.0, 'offboard', b=>{
+  const p=t2b(-20,0,-46);
+  b.cyl([p[0]-18,p[1]+8,p[2]+18],[p[0]-18,p[1]+24,p[2]+18],5.5,5.5,12);
+  b.cyl([p[0]+18,p[1]+8,p[2]+18],[p[0]+18,p[1]+24,p[2]+18],5.5,5.5,12);
+});
+add('#94a3b8', 0.08, 12, 0, 0.14, 'shell', b=>{
+  const c0=t2b(-53,-60,-61), c1=t2b(53,60,63);
+  b.box(Math.min(c0[0],c1[0]),Math.min(c0[1],c1[1]),Math.min(c0[2],c1[2]),
+        Math.max(c0[0],c1[0]),Math.max(c0[1],c1[1]),Math.max(c0[2],c1[2]));
+});
+add('#0ea5e9', 0.2, 24, 0, 0.26, 'shell', b=>{
+  const p=t2b(34,0,22); b.box(p[0]-58.5,p[1]-34.5,p[2]-2, p[0]+58.5,p[1]+34.5,p[2]+2);
+});
+addLabel(t2b(34,0,50), 'Back of 4.3″ Screen', '~15 mm clear of board', 'shell');
+
+// ---- Camera & Controls ----
+let yaw=0.58, pitch=0.72, dist=156, pan=[0,3,0];
+const presets={
+  iso:   {yaw:0.58, pitch:0.72, dist:156, pan:[0,3,0]},
+  top:   {yaw:0.0,  pitch:1.54, dist:140, pan:[0,2,0]},
+  bot:   {yaw:0.08, pitch:-1.42,dist:150, pan:[0,-2,0]},
+  close: {yaw:0.35, pitch:-0.92,dist:70,  pan:[-16,-1,-14]},
+  side:  {yaw:-1.55,pitch:0.20, dist:140, pan:[0,4,0]},
+  torso: {yaw:0.72, pitch:0.45, dist:250, pan:[5,-12,0]}
+};
+const setView=k=>{
+  ({yaw,pitch,dist}=presets[k]); pan=[...presets[k].pan];
+  if(k==='torso'){ document.getElementById('offboard').checked=true; document.getElementById('shell').checked=true; }
+  document.getElementById('labelsOn').checked = !(k==='bot'||k==='close');
+  document.querySelectorAll('button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===k));
+};
+document.querySelectorAll('button[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+
+let drag=null, mode='orb';
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];mode=(e.button===2||e.shiftKey)?'pan':'orb';});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return; const dx=e.clientX-drag[0], dy=e.clientY-drag[1]; drag=[e.clientX,e.clientY];
+  if(mode==='orb'){ yaw-=dx*0.008; pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*0.008)); }
+  else { const k=dist*0.0014; pan[0]-=dx*k*Math.cos(yaw); pan[2]+=dx*k*Math.sin(yaw); pan[1]+=dy*k; }
+});
+cv.addEventListener('pointerup',()=>drag=null);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(32,Math.min(480,dist*(e.deltaY>0?1.1:0.9)));},{passive:false});
+
+const lRoot=document.getElementById('labels');
+const lEls=labels.map(l=>{
+  const d=document.createElement('div'); d.className='lbl';
+  d.innerHTML=l.title+(l.sub?`<small>${l.sub}</small>`:'');
+  lRoot.appendChild(d); return d;
+});
+
+gl.enable(gl.DEPTH_TEST);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+function draw(m, vp, eye, alphaOverride=null){
+  gl.uniformMatrix4fv(loc.uVP,false,vp);
+  gl.uniform3fv(loc.uE,eye);
+  const a=alphaOverride===null?m.col[3]:alphaOverride;
+  gl.uniform4f(loc.uC,m.col[0],m.col[1],m.col[2],a);
+  gl.uniform1f(loc.uS,m.spec);
+  gl.uniform1f(loc.uShin,m.shin);
+  gl.uniform1f(loc.uMetal,m.metal);
+  gl.uniform1f(loc.uEmis,m.emis);
+  if(m.tex){
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,m.tex);
+    gl.uniform1i(loc.uMap,0); gl.uniform1f(loc.uTex,1.0);
+  } else gl.uniform1f(loc.uTex,0.0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.p); gl.enableVertexAttribArray(loc.aP); gl.vertexAttribPointer(loc.aP,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.n); gl.enableVertexAttribArray(loc.aN); gl.vertexAttribPointer(loc.aN,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.u); gl.enableVertexAttribArray(loc.aU); gl.vertexAttribPointer(loc.aU,2,gl.FLOAT,false,0,0);
+  gl.drawArrays(gl.TRIANGLES,0,m.cnt);
+}
+
+function frame(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=cv.clientWidth*dpr, h=cv.clientHeight*dpr;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}
+  gl.clearColor(0.085,0.11,0.16,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const eye=[pan[0]+dist*Math.cos(pitch)*Math.sin(yaw), pan[1]+dist*Math.sin(pitch), pan[2]+dist*Math.cos(pitch)*Math.cos(yaw)];
+  const vp=m4.mul(m4.persp(0.68,w/h,1,1200), m4.look(eye,pan,[0,1,0]));
+  const xray=document.getElementById('xray').checked;
+  const showWires=document.getElementById('wires').checked;
+  const showGlue=document.getElementById('glue').checked;
+  const showOff=document.getElementById('offboard').checked;
+  const showShell=document.getElementById('shell').checked;
+  const showLabels=document.getElementById('labelsOn').checked;
+
+  gl.depthMask(true);
+  for(const m of meshes){
+    if(m.layer==='pcb' && xray) continue;
+    if(m.layer==='wires' && !showWires) continue;
+    if(m.layer==='glue') continue;
+    if(m.layer==='offboard' && !showOff) continue;
+    if(m.layer==='shell') continue;
+    draw(m,vp,eye);
+  }
+  gl.depthMask(false);
+  if(xray) for(const m of meshes) if(m.layer==='pcb') draw(m,vp,eye,0.24);
+  if(showGlue && showWires) for(const m of meshes) if(m.layer==='glue') draw(m,vp,eye);
+  if(showShell) for(const m of meshes) if(m.layer==='shell') draw(m,vp,eye);
+  gl.depthMask(true);
+
+  const cw=cv.clientWidth, ch=cv.clientHeight;
+  for(let i=0;i<labels.length;i++){
+    const l=labels[i], el=lEls[i];
+    const vis=showLabels && (l.layer==='main'||(l.layer==='wires'&&showWires)||(l.layer==='offboard'&&showOff)||(l.layer==='shell'&&showShell));
+    if(!vis){el.style.display='none';continue;}
+    const p=m4.proj(vp,l.pos);
+    if(p[3]<=0||p[2]<-1||p[2]>1){el.style.display='none';continue;}
+    el.style.display='block';
+    el.style.left=((p[0]*0.5+0.5)*cw)+'px';
+    el.style.top=((-p[1]*0.5+0.5)*ch)+'px';
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

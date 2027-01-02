@@ -37,10 +37,10 @@ Work with the battery unplugged. Do the power first, measure it, then the thin w
 | GND | Motor driver small GND pin, encoders, lasers, motion sensor, servos, head |
 | 32 | Left leg servo signal |
 | 19 | Right leg servo signal |
-| 33 | Battery voltage (see below) |
+| 33 | Battery voltage (optional if using INA219 below) |
 | 34, 35 | Left encoder C1, C2 |
 | 36, 39 (also marked VP, VN) | Right encoder C1, C2 |
-| 21 (SDA), 22 (SCL) | Motion sensor and both lasers, all three on the same two wires |
+| 21 (SDA), 22 (SCL) | Motion sensor, both lasers, and INA219 fuel gauge (all on the same two wires) |
 | 4 | Front laser XSHUT |
 | 23 | Floor laser XSHUT |
 | 16 (RX2) | Head JP1 pin 7 (GPIO 28) |
@@ -48,7 +48,10 @@ Work with the battery unplugged. Do the power first, measure it, then the thin w
 
 You do not need a multiplexer: the XSHUT wires let the main board give each laser its own address.
 
-**Battery voltage.** Solder 100k from BAT + to a middle point, and 22k from the middle point to GND. Put 100 nF next to the 22k. The middle point goes to pin 33. Measure it before you connect: it must be about 2.3 V with a full battery, never above 3.3 V. Without this part LEO still works, he just cannot tell you his battery level.
+**Battery fuel gauge (INA219 — replaces the divider).** Wire `VCC → 3V3`, `GND → GND`, `SDA → GPIO 21`, `SCL → GPIO 22`. Default I2C address is **`0x40`** (no clash with MPU-6050 `0x68` or lasers `0x30/0x31`).
+- **Important (`R100` shunt limit):** stock INA219 boards have a `0.1 Ω` (`R100`) shunt, rated for **`3.2 A` max**. Do **NOT** pass full motor + servo current through a stock `R100` board (peaks hit `5–15 A` and cause voltage drop/heat).
+- **Safe options:** (a) feed **`VIN+` from `BAT+`** (after switch & `15 A` fuse) and leave `VIN-` for the **logic rail only** (both Mini560s, `< 1 A`) — or leave `VIN-` open for exact voltage reading with zero drop; or (b) replace `R100` with a **`0.01 Ω` (`R010`, 2–3 W) shunt** for full-robot current up to `~32 A`.
+- *(Legacy divider fallback if not using INA219: solder 100k from BAT+ to mid, 22k from mid to GND, 100 nF across 22k, mid to GPIO 33. Must measure ~2.3 V full, never > 3.3 V.)*
 
 **Encoders.** Pins 34, 35, 36 and 39 have no pull-up inside. If a wheel does not count, add 10k from that pin to 3.3 V. Wire colours differ between motors, so read the marks on the motor's small board.
 
